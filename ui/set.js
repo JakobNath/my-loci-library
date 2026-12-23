@@ -9,6 +9,7 @@ import { escapeHtml } from '../core/html.js';
 import { setFromForm, editionsOfSet, linkEditionsToSet, volumesOfSet } from '../core/sets.js';
 import { copyValueOf } from '../core/value.js';
 import { iconHtml } from './icons.js';
+import { moneyText } from './pieces.js';
 import { helpHtml, toggleHelp } from './field-help.js';
 
 const attr = value => escapeHtml(value ?? '');
@@ -54,7 +55,7 @@ export function render(container, state, actions) {
   // A new set starts from the book's set title and its general editors.
   const set = saved || { title: edition.set || '', shortTitle: '', editors: edition.contributors.filter(person => person.role === 'editor').map(person => person.name), volumes: null, price: null, value: null, valueAsSet: false, notes: '' };
   const { currency } = state.settings;
-  const money = amount => `${currency}${Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const money = amount => moneyText(currency, amount);
   let editing = isNew;
 
   function draw() {
@@ -70,7 +71,7 @@ export function render(container, state, actions) {
     const missingHtml = missing.length ? `<details class="small"><summary>${escapeHtml(`${missing.length} not held`)}</summary><p>${escapeHtml(missing.join(', '))}</p></details>` : '';
     const historyHtml = saved.valueHistory.length > 1 ? `<details class="small"><summary>Value history</summary><p>${escapeHtml(saved.valueHistory.map(point => `${point.date}: ${money(point.value)}`).join('; '))}</p></details>` : '';
     const facts = [['Short form', saved.shortTitle], ['General editors', saved.editors.join('; ')], ['Volumes', saved.volumes ? `${held.length} of ${saved.volumes} held` : `${held.length} held`],
-      ['Price paid', saved.price === null ? '' : money(saved.price)], ['Value', valueLine(saved, held, money)]].filter(([, value]) => value);
+      ['Price paid', saved.price === null ? '' : money(saved.price)], ['Worth now', valueLine(saved, held, money)]].filter(([, value]) => value);
     const factsHtml = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
     const notesHtml = saved.notes ? `<div class="notes"><p>${escapeHtml(saved.notes)}</p></div>` : '';
     container.innerHTML = `${backHtml}

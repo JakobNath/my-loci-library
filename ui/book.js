@@ -7,11 +7,9 @@ import { formatDating, formatWorkDate, workingDating, opinionsOf, revisedDating 
 import { countPages } from '../core/pages.js';
 import { missingDetails } from '../core/library.js';
 import { bindingText } from '../core/bindings.js';
-import { coverHtml, dateLineHtml, badgesHtml, COVER_RATIO } from './pieces.js';
+import { coverHtml, dateLineHtml, badgesHtml, amountsHtml, moneyText, COVER_RATIO } from './pieces.js';
 import { iconHtml } from './icons.js';
 import { fillImages } from './images.js';
-
-const money = (currency, amount) => (amount === null || amount === undefined ? '' : `${currency}${amount}`);
 
 function factsHtml(pairs) {
   const filled = pairs.filter(([, value]) => value !== null && value !== undefined && value !== '');
@@ -49,21 +47,22 @@ function contentsHtml(entry, style) {
 }
 
 function copiesHtml(entry, currency) {
-  // A volume of a set with its own value is counted with the set (core/value.js, copyValueOf).
-  const set = entry.set && entry.set.value !== null ? entry.set : null;
+  // A volume of a set with its own value or price is counted with the set (core/value.js, copyValueOf).
+  // What was paid for the volume alone still shows, since it is a fact about this copy.
+  const { set } = entry;
+  const worthOf = copy => (set && set.value !== null && (set.valueAsSet || copy.value === null) ? 'With the set' : copy.value !== null ? moneyText(currency, copy.value) : 'No value yet');
+  const paidFor = copy => (copy.price !== null ? moneyText(currency, copy.price) : set && set.price !== null ? 'With the set' : 'No price');
   // The page's Edit button edits the first copy; each other copy has its own form (#/edit/<edition id>/<copy id>).
   const editLink = copy => (entry.copies.length > 1 ? `<a class="link" href="#/edit/${escapeHtml(entry.id)}/${escapeHtml(copy.id)}">Edit this copy</a>` : '');
   return entry.copies.map(copy => {
-    const history = copy.valueHistory.length > 1 ? copy.valueHistory.map(point => `${point.date}: ${money(currency, point.value)}`).join(', ') : '';
-    const value = set && (set.valueAsSet || copy.value === null) ? 'Valued with the set' : copy.value !== null ? money(currency, copy.value) : 'No value yet';
-    const head = `<div class="copy-head"><span>${escapeHtml(bindingText(copy) || (entry.isDigital ? 'Logos' : 'Copy'))}</span>`
-      + `<span class="copy-value">${escapeHtml(value)}</span></div>`;
+    const history = copy.valueHistory.length > 1 ? copy.valueHistory.map(point => `${point.date}: ${moneyText(currency, point.value)}`).join(', ') : '';
+    const head = `<div class="copy-head">${escapeHtml(bindingText(copy) || (entry.isDigital ? 'Logos' : 'Copy'))}</div>`
+      + amountsHtml([['Price paid', paidFor(copy)], ['Worth now', worthOf(copy)]]);
     return `<div class="copy">${head}${factsHtml([
       ['Location', copy.location.join(' › ')],
       ['Status', copy.status === 'owned' ? '' : copy.status],
       ['Acquired', copy.acquired],
       ['Added', copy.added],
-      ['Price paid', money(currency, copy.price)],
       ['Value history', history],
       ['Markings', copy.markings ? 'Writing or markings when acquired' : ''],
     ])}${editLink(copy)}</div>`;

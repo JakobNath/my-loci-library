@@ -86,6 +86,18 @@ test('a sync that brings nothing new leaves the screen as it is', async () => {
   assert.match(app.state.syncStatus, /^Synced at/);
 });
 
+test('a sync redraws Settings to show its time, but never the lists there, where a name may be half changed', async () => {
+  const app = appWith([], memoryStorage());
+  app.state.route = { name: 'settings', id: '' };
+  await runSync(app, quietGitHub(), true);
+  assert.equal(app.drawn.length, 1);
+  app.state.route = { name: 'settings', id: 'lists/place' };
+  const github = quietGitHub();
+  github.pull = async ({ known }) => ({ records: [copyRecord('t00000000007')], known, commit: 'c1', settings: null, backupStatus: null, unreadable: [] });
+  await runSync(app, github, true);
+  assert.equal(app.drawn.length, 1, 'not drawn again, though a record arrived');
+});
+
 test('when other devices save first three times running, the sync says the changes are still waiting', async () => {
   const storage = memoryStorage();
   const app = appWith([copyRecord('t00000000005')], storage);

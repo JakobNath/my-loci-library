@@ -6,7 +6,7 @@
 
 import { newRecord, withField } from '../records.js';
 import { buildLibrary, searchEntries, missingDetails } from '../library.js';
-import { valueSummary, copyValueOf } from '../value.js';
+import { valueSummary, valueRows, copyValueOf, copyPriceOf } from '../value.js';
 import { valueCsv, catalogCsv } from '../exports.js';
 import { setFromForm, editionsOfSet, linkEditionsToSet, volumesOfSet } from '../sets.js';
 import { recordsFromForm } from '../entry.js';
@@ -66,6 +66,22 @@ export const tests = [
       const logos = records().map(record => (record.type === 'edition' ? withField(record, 'medium', 'logos', NOW) : record));
       const summary = valueSummary(buildLibrary(logos).entries);
       same([summary.total, summary.logosTotal, summary.sets[0].isDigital], [0, 940, true]);
+    },
+  },
+  {
+    name: 'what was paid for a set counts once, by the same rules as its value',
+    fn() {
+      const summary = valueSummary(buildLibrary(records()).entries);
+      same([summary.paid, summary.difference, summary.oneSided, summary.missingPrice], [735, 205, 0, 0], '700 for the set and 35 for the volume bought alone');
+      same(summary.byPlace.map(row => [row.place, row.total, row.paid]), [['Home › Office', 940, 735]]);
+      same(copyPriceOf(copy('31'), lw()), { price: null, withSet: true });
+      const asSet = valueSummary(buildLibrary(records(lw({ valueAsSet: true }))).entries);
+      same([asSet.total, asSet.paid], [900, 700], 'the 35 paid for volume 56 is kept, only not counted');
+      const noPrice = valueSummary(buildLibrary(records(lw({ price: null }))).entries);
+      same([noPrice.paid, noPrice.missingPrice, noPrice.difference, noPrice.oneSided], [35, 2, 5, 1], 'a set with no price leaves its volumes to count their own, and its worth out of the difference');
+      const rows = valueRows(buildLibrary(records()).entries);
+      same(rows.map(row => [row.title, row.price, row.value]).filter(([title]) => title === 'Luther\'s Works'), [['Luther\'s Works', 700, 900]], 'one row for the set');
+      equal(rows.length, 4, 'and one for each volume');
     },
   },
   {

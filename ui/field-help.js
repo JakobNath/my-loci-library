@@ -18,7 +18,7 @@ export const FIELD_HELP = {
   set: 'One work or collection in several volumes, such as Luther\'s Works or Great Books of the Western World. Each volume is its own book here; its volume goes in Volume.',
   pages: 'Copied as printed, roman numerals and all, such as "xxviii, 311". The app works out the total.',
   languages: 'Every language the text is printed in. "Greek, English" marks a book with the original and a translation side by side.',
-  binding: 'How this copy is bound: hardcover, paperback, mass-market paperback. It also helps the shelf view draw the book at about the right size. The choices are kept in Settings › Rename and merge.',
+  binding: 'How this copy is bound: hardcover, paperback, mass-market paperback. It also helps the shelf view draw the book at about the right size. The choices are kept in Settings › Rename, merge or delete.',
   material: 'What the cover is made of, when it matters: cloth, leather or bonded leather. Leave it empty for an ordinary printed cover.',
   extras: 'What came with this copy, such as a dust jacket or a slipcase. Tap each that applies.',
   shortTitle: 'The set\'s usual abbreviation, used to cite a volume: LW or AE for Luther\'s Works. Searching "LW 31" finds volume 31.',
@@ -84,7 +84,7 @@ const GUIDE = [
       'Use tags for topics you would look up or write on: Christology, Stoicism, Russian novel.',
       'Don\'t tag what a field already holds. Author, language, shelf and Logos have their own fields and filters.',
       'Choose one spelling and keep to it; names already used are suggested as you type.',
-      'Rename or merge a category or tag at any time in Settings › Rename and merge. The change reaches every book.',
+      'Rename or merge a category or tag at any time in Settings › Rename, merge or delete. The change reaches every book.',
     ],
   },
   {

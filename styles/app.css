@@ -140,8 +140,11 @@ select, .field input, .field textarea, .field select { border: 1px solid var(--l
 .facts dt { color: var(--muted); font-family: var(--font-ui); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .copy + .copy { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
-.copy-head { display: flex; justify-content: space-between; font: 600 var(--fs-base) var(--font-ui); margin-bottom: var(--space-2); }
-.copy-value { color: var(--pop-ink); }
+.copy-head { font: 600 var(--fs-base) var(--font-ui); margin-bottom: var(--space-2); }
+/* Amounts side by side, each under its label (ui/pieces.js) */
+.amounts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-3); }
+.amounts dt { color: var(--muted); font: var(--fs-small) var(--font-ui); }
+.amounts dd { margin: 0; color: var(--pop-ink); font: 600 var(--fs-h2)/1.3 var(--font-ui); }
 .notes { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--card-line); border-left: 3px solid var(--pop); border-radius: var(--radius); margin-bottom: var(--space-4); }
 .notes p { margin: 0; font: italic 16px/1.5 var(--font-notes); white-space: pre-wrap; }
 .contents { margin: 0; padding: 0; list-style: none; counter-reset: piece; }

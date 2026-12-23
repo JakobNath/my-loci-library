@@ -302,6 +302,22 @@ const actions = {
     state.batchSet = set;
   },
 
+  /**
+   * After a name was renamed, moved or deleted (core/lists.js), let the
+   * Library's filter on this device and the saved views follow it; one left
+   * asking for a name no book has would show an empty Library.
+   * @param {(view: object) => object} follow gives a view with the new name, or the same view when it does not use the old one
+   */
+  async followInViews(follow) {
+    const device = follow(state.device);
+    if (device !== state.device) {
+      state.device = device;
+      saveDeviceSettings(device);
+    }
+    const views = (state.settings.views || []).map(follow);
+    if (views.some((view, i) => view !== state.settings.views[i])) await actions.saveSettings({ views }, { redraw: false });
+  },
+
   /** Change some fields of an edition, as from the cite toggle. */
   async saveEdition(id, changes) {
     let record = state.records.get(id);

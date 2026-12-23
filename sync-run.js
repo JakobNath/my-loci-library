@@ -76,18 +76,19 @@ export async function runSync(app, github, quiet) {
     unreadableNoted = unreadable.join();
     keepThumbnails(github, app);
     // The screen is drawn again only when the download changed what it shows, and
-    // batch add and the entry form are never redrawn under the person's hands.
-    // Settings always shows the new sync time.
-    const isForm = ['add', 'new', 'edit'].includes(state.route.name);
-    if ((brought && !isForm) || state.route.name === 'settings') app.render();
+    // batch add, the entry form and Settings › Lists are never redrawn under the
+    // person's hands. The rest of Settings always shows the new sync time.
+    if (!isBeingFilledIn(state.route) && (brought || state.route.name === 'settings')) app.render();
     return true;
   } catch (error) {
     state.syncStatus = error.message;
     if (!quiet) app.showNote(error.message);
-    if (state.route.name === 'settings') app.render();
+    if (state.route.name === 'settings' && !isBeingFilledIn(state.route)) app.render();
     return false;
   }
 }
+
+const isBeingFilledIn = ({ name, id }) => ['add', 'new', 'edit'].includes(name) || (name === 'settings' && id.startsWith('lists'));
 
 // The files named in this session's last note about unreadable files, so the
 // same note is not shown at every quiet sync.

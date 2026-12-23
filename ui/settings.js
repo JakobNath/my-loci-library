@@ -1,5 +1,5 @@
 // The Settings screen (PLAN.md, "Settings"): a short main page (#/settings),
-// and the guide, Trash, Rename and merge, Export and Advanced pages (#/settings/<page>).
+// and the guide, Trash, Rename, merge or delete, Export and Advanced pages (#/settings/<page>).
 // Shared settings describe the library and go to the data repository's
 // settings.json; settings for this device stay in this browser. Defaults are
 // chosen so most people never need to open this screen.
@@ -16,7 +16,7 @@ import { checkGoogleBooksKey } from '../edges/lookup-googlebooks.js';
 import { setupLink, readSetupLink, guessDataRepo } from '../core/settings.js';
 import { guideHtml } from './field-help.js';
 
-export const APP_VERSION = '1.28.0';
+export const APP_VERSION = '1.29.0';
 
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 
@@ -133,7 +133,7 @@ function trashHtml(records) {
 
 // The main page holds what anyone using the app may want: how it looks, whether
 // it is synced, and the way to the trash. Everything else is one tap further,
-// under Rename and merge, or Advanced (interface review, 2026-11-11).
+// under Rename, merge or delete, or Advanced (interface review, 2026-11-11).
 const LOOK_KEYS = ['theme', 'view', 'coverSize'];
 
 function menuRowHtml(href, label, detail) {
@@ -158,9 +158,9 @@ function mainHtml(state, today) {
   const menuHtml = menuRowHtml('#/settings/guide', 'How the catalog is organized', 'works and editions, series and sets, categories and tags')
     + needsDetailsHtml
     + menuRowHtml('#/settings/trash', 'Trash', trashCount ? `${trashCount} ${trashCount === 1 ? 'item' : 'items'}` : 'empty')
-    + menuRowHtml('#/value', 'Value', 'what the books are worth, for insurance')
+    + menuRowHtml('#/value', 'Value', 'what the books are worth and what was paid')
     + menuRowHtml('#/settings/export', 'Export', 'CSV, JSON, CSL-JSON, BibTeX')
-    + menuRowHtml('#/settings/lists', 'Rename and merge', 'categories, tags, series, bindings, materials, extras, places')
+    + menuRowHtml('#/settings/lists', 'Rename, merge or delete', 'categories, tags, series, bindings, materials, extras, places')
     + menuRowHtml('#/settings/advanced', 'Advanced', 'shared settings, scanning, sync setup, about');
   const offline = state.offlineReady ? 'Ready to use offline.' : 'Not yet stored for offline use.';
   return `<div class="page-head"><h1 class="page-title">Settings</h1></div>
@@ -193,11 +193,11 @@ function advancedHtml(state) {
 
 export function render(container, state, actions) {
   const { settings, device } = state;
-  const page = state.route.id;
+  const [page, list] = state.route.id.split('/'); // "lists/place" opens Lists at the places
   if (page === 'trash') container.innerHTML = `${backHtml}<div class="page-head"><h1 class="page-title">Trash</h1><p class="page-meta">Books and wishlist items moved here can be brought back at any time.</p></div><section class="block">${trashHtml(state.records)}</section>`;
   else if (page === 'lists') {
-    container.innerHTML = `${backHtml}<div class="page-head"><h1 class="page-title">Rename and merge</h1><p class="page-meta">Tap a name to rename it on every book that uses it. Choosing a name already in the list merges the two.</p></div><section class="block"><div data-lists></div></section>`;
-    renderLists(container.querySelector('[data-lists]'), state, actions);
+    container.innerHTML = `${backHtml}<div class="page-head"><h1 class="page-title">Rename, merge or delete</h1><p class="page-meta">Tap a name to change it on every book that uses it. Choosing a name already in the list merges the two. Categories, tags and places can be deleted too.</p></div><section class="block"><div data-lists></div></section>`;
+    renderLists(container.querySelector('[data-lists]'), state, actions, list);
   } else if (page === 'advanced') container.innerHTML = advancedHtml(state);
   else if (page === 'guide') container.innerHTML = `${backHtml}<div class="page-head"><h1 class="page-title">How the catalog is organized</h1><p class="page-meta">What the parts of a book's record mean, and how to use them.</p></div><div class="guide">${guideHtml()}</div>`;
   else if (page === 'export') container.innerHTML = `${backHtml}<div class="page-head"><h1 class="page-title">Export</h1><p class="page-meta">The whole catalog, every book owned or not, as a file on this device.</p></div>

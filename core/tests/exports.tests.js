@@ -2,7 +2,7 @@
 
 import { newRecord } from '../records.js';
 import { buildLibrary } from '../library.js';
-import { valueSummary } from '../value.js';
+import { valueSummary, valueRows, sortValueRows } from '../value.js';
 import { catalogCsv, valueCsv, catalogJson, cslJson, bibtex } from '../exports.js';
 import { valueHistoryWithout } from '../entry.js';
 import { archiveReminder, lastBackupLine } from '../backup-status.js';
@@ -41,6 +41,23 @@ export const tests = [
       same(valueSummary(library.entries, 3).byPlace.map(row => [row.place, row.total]), [['Home › Office › Case 1', 60], ['Home › Office › Case 2', 28.5], ['Home › Bedroom', 0]],
         'a book on no bookcase is totalled with its room');
       ok(valueCsv(library.entries, { depth: 3 }).includes('Total: Home › Office › Case 2,,,,,,28.5'), 'the CSV totals by the same level');
+    },
+  },
+  {
+    name: 'worth beside paid: the difference counts only books with both, and a list of every book can be sorted by it',
+    fn() {
+      const prices = { c0py0000000g: 45, c0py0000000h: 30, c0py0000000j: 12, c0py0000000k: 99, c0py0000000m: 20 };
+      const { entries } = buildLibrary(records.map(record => (record.id in prices ? { ...record, price: prices[record.id] } : record)));
+      const summary = valueSummary(entries);
+      same([summary.total, summary.paid, summary.difference, summary.oneSided], [88.5, 87, 13.5, 1], 'the Confessions has a price and no value yet');
+      same(summary.byPlace.map(row => [row.place, row.paid]), [['Home › Office', 75], ['Home › Bedroom', 12]]);
+      same([summary.missingPrice, summary.logosPaid], [0, 20]);
+      equal(valueSummary(library.entries).missingPrice, 3, 'with no prices given');
+      const rows = valueRows(entries).filter(row => !row.isDigital);
+      const sorted = sort => sortValueRows(rows, sort).map(row => [row.id, row.difference]);
+      same(sorted('difference'), [[na28.id, 15], [loeb36.id, -1.5], [chadwick.id, null]], 'the largest gain first, and what is not known last');
+      same(sorted('worth').map(([id]) => id), [na28.id, loeb36.id, chadwick.id]);
+      same(sorted('title').map(([id]) => id), [chadwick.id, loeb36.id, na28.id]);
     },
   },
   {

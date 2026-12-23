@@ -134,7 +134,7 @@ One author record holds every name form (Augustine, Augustine of Hippo, Aurelius
 
 - A category is one broad grouping per work (e.g., Patristics). Tags are free topic labels (e.g., Christology, Stoicism). Both live on the work, so every edition and anthology containing it shares them.
 - Locations are never tags. They have their own fields on each copy.
-- Categories, tags, series, places, rooms, cases and shelves are created in the app as we type, with autocomplete afterward. They can be renamed or merged later. Nothing is created in advance. Bindings, materials and extras are the exception (12 November 2026): they are chosen from lists kept in Settings, so every copy uses the same words.
+- Categories, tags, series, places, rooms, cases and shelves are created in the app as we type, with autocomplete afterward. They can be renamed or merged later, and a category, tag or place can be deleted, which never deletes a book. Nothing is created in advance. Bindings, materials and extras are the exception (12 November 2026): they are chosen from lists kept in Settings, so every copy uses the same words.
 
 **Wishlist**
 
@@ -376,7 +376,7 @@ If a scanned ISBN is already in the catalog, the screen warns before adding: "Yo
 
 **Value view**
 
-Shows the total estimated value of owned books, totals by location, and a count of books with no value yet, plus a CSV export for an insurance agent. Logos books are left out of the insurance total, since digital licenses usually aren't covered as personal property. Their value can be shown as a separate total. A set with its own value is counted once (format version 4): while it is being gathered, each volume counts its own value and the set's value covers the volumes bought with it; with "Count one value for the whole set" on, only the set's value counts, and the volumes' own values are kept but not counted. The insurance CSV gives such a set one row. The app never guesses prices. Estimating missing values is a separate tool.
+Shows what was paid for the owned books, their total estimated value and the difference (counted only over books with both), both amounts by location, a count of books with no value yet, and every book with its amounts, sorted by title, worth or difference, plus a CSV export for an insurance agent. Logos books are left out of the insurance total, since digital licenses usually aren't covered as personal property. Their value can be shown as a separate total. A set with its own value is counted once (format version 4): while it is being gathered, each volume counts its own value and the set's value covers the volumes bought with it; with "Count one value for the whole set" on, only the set's value counts, and the volumes' own values are kept but not counted. What was paid for a set is counted by the same rules. The insurance CSV gives such a set one row. The app never guesses prices. Estimating missing values is a separate tool.
 
 **Settings**
 
@@ -390,7 +390,7 @@ Settings stay short, and every setting must earn its place. The defaults are cho
 - Which empty fields batch-add prompts for (default: title, subtitle, author, original date, binding, publisher, edition year).
 - Default sort for Library and Wishlist.
 - Lookup sources: Open Library, HathiTrust, Google Books and Wikidata, each on or off. Google Books may need a free API key per device; without one it can refuse requests, and the app carries on with Open Library and manual entry.
-- Lists: rename or merge categories, tags, series, bindings, materials, extras and locations; add a binding, material or extra to its list, or remove one no copy uses.
+- Lists: rename or merge categories, tags, series, bindings, materials, extras and locations; delete a category, tag or location (a book on a deleted shelf stays in the room or case above it); add a binding, material or extra to its list, or remove one no copy uses.
 
 *This device*
 

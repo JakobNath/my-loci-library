@@ -1,11 +1,26 @@
 // Small pieces of markup used by several screens: covers, the date line,
-// badges. Every piece escapes its own data and ends in "Html".
+// badges, amounts of money. Every piece escapes its own data and ends in "Html".
 
 import { escapeHtml } from '../core/html.js';
 import { formatYearRange, formatDating, workingDating } from '../core/dating.js';
 
 /** The shape of a cover slot, width over height (--cover-ratio in styles/tokens.css). */
 export const COVER_RATIO = 2 / 3;
+
+/**
+ * An amount as shown everywhere: whole when it is whole, otherwise with cents
+ * ("$1,200", "$28.50"), and a true minus sign ("−$5").
+ */
+export function moneyText(currency, amount) {
+  const cents = Math.round(Math.abs(amount) * 100); // sums of cents drift slightly as they are added
+  const digits = cents % 100 ? 2 : 0;
+  return `${amount < 0 && cents ? '−' : ''}${currency}${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** Amounts side by side, each under its label: [["Price paid", "$12"], ["Worth now", "$20"]]. */
+export function amountsHtml(pairs) {
+  return `<dl class="amounts">${pairs.map(([label, text]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd></div>`).join('')}</dl>`;
+}
 
 // A stable choice of tile color for a book, so it looks the same every time.
 function clothOf(id) {

@@ -7,6 +7,7 @@ const testFiles = [
   '../core/tests/dating.tests.js',
   '../core/tests/catalog.tests.js',
   '../core/tests/records.tests.js',
+  '../core/tests/lists.tests.js',
   '../core/tests/entry.tests.js',
   '../core/tests/lookup.tests.js',
   '../core/tests/book-data.tests.js',

@@ -1,7 +1,7 @@
 // A copy's binding chosen from the three lists in the shared settings (data
 // format 4): one binding, one material, and any extras, each a row of chips.
 // Used by adding a book, adding a set and the entry form. Nothing is typed:
-// a new choice is added to its list in Settings › Rename and merge. Loaded only with
+// a new choice is added to its list in Settings › Rename, merge or delete. Loaded only with
 // those screens.
 
 import { escapeHtml } from '../core/html.js';

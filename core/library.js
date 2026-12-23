@@ -147,7 +147,11 @@ export const SORTS = {
   series: { label: 'Series', key: entry => textKey([entry.edition.series || entry.edition.set, entry.edition.seriesNumber || entry.edition.volume].filter(Boolean).join(' ')) },
 };
 
-function compareKeys(x, y, descending) {
+/**
+ * Compare two sort keys, for Array.sort. A missing key (null) goes last, whichever the direction.
+ * @returns {number}
+ */
+export function compareKeys(x, y, descending) {
   if (x === y) return 0;
   if (x === null || y === null) return x === null ? 1 : -1;
   return (x < y ? -1 : 1) * (descending ? -1 : 1);

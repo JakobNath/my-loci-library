@@ -16,6 +16,9 @@
 .spine-foot { color: var(--ink-2); }
 /* Arrange: the book being moved is raised; the gaps it can go to are thin honey lines with a wide tap area. */
 .shelf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+/* A shelf's name is shown whole: its end tells one shelf from the next. */
+.shelf-names .row-title { white-space: normal; }
+.shelf-form { margin-bottom: var(--space-5); }
 .shelf.is-arranging .spine { cursor: pointer; transition: transform 0.15s; }
 .spine.is-picked { transform: translateY(calc(-1 * var(--space-3))); outline: 2px solid var(--pop); outline-offset: 1px; }
 .shelf-gap { flex: none; align-self: stretch; width: 22px; min-height: var(--tap); padding: 0; border: 0; cursor: pointer;
@@ -139,7 +142,15 @@ details.sync-connect > .page-meta { margin-bottom: var(--space-4); }
 .found-contents { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); }
 .value-levels { margin: var(--space-4) 0 var(--space-2); }
 .value-levels + .chips { margin-bottom: var(--space-3); }
-.value-total { margin: 0 0 var(--space-2); font: var(--h1-weight) var(--fs-h1)/1.2 var(--font-display); color: var(--ink); }
+.value-sorts { margin: var(--space-2) 0 var(--space-3); }
+/* A place or a book with what was paid and what it is worth, in columns that line up down the list */
+.value-places { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.value-places li, .value-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); color: var(--ink); }
+.value-places .page-meta { margin: 0; }
+.value-row { grid-template-columns: minmax(0, 1fr); }
+.value-amounts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 0.7fr; gap: var(--space-2); color: var(--ink-2); font: var(--fs-small)/1.4 var(--font-ui); }
+.value-amounts > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.value-amounts > :nth-child(3) { color: var(--pop-ink); text-align: right; }
 button.menu-row { border: 0; border-top: 1px solid var(--line); background: none; text-align: start; cursor: pointer; width: 100%; }
 button.menu-row:first-child { border-top: 0; }
 .page-meta.is-missing { color: var(--warn-ink); }
