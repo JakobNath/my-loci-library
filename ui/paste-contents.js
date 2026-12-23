@@ -1,15 +1,28 @@
-// Pasting a printed contents page into a contents box (Add and Edit book):
-// the copied text is tidied as it goes in (core/contents.js), so page numbers
+// The contents box (Add and Edit book), one work per line. A printed contents
+// page pasted into it is tidied as it goes in (core/contents.js), so page numbers
 // and dotted leaders never have to be deleted by hand. Each paste goes on its
 // own lines, so a list running over several pages is pasted a page at a time.
+// A line under the box says how it was read, so an author or a date taken for
+// part of a title is seen before saving.
 
-import { tidyPastedContents } from '../core/contents.js';
+import { escapeHtml } from '../core/html.js';
+import { contentsSummary, tidyPastedContents } from '../core/contents.js';
+
+/** The line under a contents box, inside the box's label. */
+export function contentsReadHtml(text) {
+  return `<span class="preview" data-contents-read>${escapeHtml(contentsSummary(text))}</span>`;
+}
 
 /**
- * Tidy what is pasted into any `textarea[data-tidy-paste]` inside the element.
+ * Look after any `textarea[data-tidy-paste]` inside the element.
  * @param {HTMLElement} container
  */
-export function wireTidyPaste(container) {
+export function wireContentsBox(container) {
+  container.addEventListener('input', event => {
+    if (!event.target.matches('textarea[data-tidy-paste]')) return;
+    const line = event.target.closest('label').querySelector('[data-contents-read]');
+    if (line) line.textContent = contentsSummary(event.target.value);
+  });
   container.addEventListener('paste', event => {
     const box = event.target;
     if (!box.matches || !box.matches('textarea[data-tidy-paste]')) return;

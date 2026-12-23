@@ -72,7 +72,7 @@ export function volumeStepHtml(book, set) {
  */
 export function pasteStepHtml(set, places, text) {
   const placesHtml = places.map(place => choiceHtml('paste-place', `Add them to ${place}`, '', place)).join('');
-  const partsHtml = ['Place', 'Room', 'Case', 'Shelf'].map(label => fieldHtml(label, 'where', '')).join('');
+  const partsHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'where', '', { suggest: `location${i}` })).join('');
   return `<h2 class="step-title">${escapeHtml(`The volumes of ${set.title} you have`)}</h2>
     <p class="step-hint">One per line: its number, then its title if it has one ("7 Plato", "8 Aristotle I"). Each becomes its own book with the set's details. Photos and contents can be added later; "Needs details" lists what is missing.</p>
     <form class="form"><label class="field">Volumes<textarea name="volumes" rows="8">${escapeHtml(text)}</textarea></label>

@@ -150,6 +150,13 @@ button.menu-row:first-child { border-top: 0; }
 .form fieldset { border: 1px solid var(--card-line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); margin: 0; display: grid; gap: var(--space-3); min-width: 0; }
 .form legend { font: var(--h2-weight) var(--fs-h2) var(--font-display); color: var(--accent-ink); padding: 0 var(--space-1); }
 .field textarea { min-height: 5em; resize: vertical; }
+/* Under a box: a one-tap answer and a search link, side by side. */
+.field-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
+.work-dates { margin-top: var(--space-3); }
+.work-dates ul { padding-left: var(--space-4); margin: var(--space-1) 0; }
+/* Names already used, under the box being typed in (ui/suggest.js) */
+.suggestions { padding: var(--space-1) 0; }
+.suggestions .chip { min-height: var(--tap); }
 .field input[type="checkbox"], .field input[type="radio"] { width: auto; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: var(--space-3); }
 .preview { margin: 0; font: var(--fs-small) var(--font-ui); color: var(--muted); }

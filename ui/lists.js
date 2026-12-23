@@ -8,6 +8,7 @@
 import { escapeHtml } from '../core/html.js';
 import { listValues, renameValue } from '../core/lists.js';
 import { FIELD_HELP } from './field-help.js';
+import { suggestAttributesHtml, wireSuggestions } from './suggest.js';
 
 // [kind, label, what each one counts]: categories and tags belong to works, series to editions, the rest to copies.
 const KINDS = [['category', 'Categories', 'work'], ['tag', 'Tags', 'work'], ['series', 'Series', 'book'], ['binding', 'Bindings', 'copy'],
@@ -37,12 +38,11 @@ export function renderLists(box, state, actions) {
     const noun = KINDS.find(([value]) => value === kind)[2];
     const choices = CHOICES[kind] ? state.settings[CHOICES[kind]] : null;
     const kindsHtml = KINDS.map(([value, label]) => `<button class="chip${value === kind ? ' is-on' : ''}" data-list-kind="${value}">${escapeHtml(label)}</button>`).join('');
-    const optionsHtml = values.map(item => `<option value="${escapeHtml(lastPart(item.value))}">`).join('');
     // A choice no copy uses can be removed; one in use is renamed or merged instead, so no copy is left with a choice the lists do not know.
     const removeHtml = item => (choices && !item.count && choices.includes(item.value) ? ` <button class="link" type="button" data-list-remove="${escapeHtml(item.value)}">Remove</button>` : '');
     const rowsHtml = values.map((item, i) => (i === editing
       ? `<li><form class="rename" data-rename-form="${i}"><label class="field">Rename “${escapeHtml(shown(item.value))}” to`
-        + `<input name="to" value="${escapeHtml(lastPart(item.value))}" list="listNames" autocomplete="off"></label>`
+        + `<input name="to" value="${escapeHtml(lastPart(item.value))}"${suggestAttributesHtml('names')} autocomplete="off"></label>`
         + '<div class="actions"><button class="btn btn-primary" type="submit">Rename</button><button class="btn" type="button" data-list-cancel>Cancel</button></div>'
         + '<p class="page-meta">Choosing a name already in the list merges the two.</p></form></li>'
       : `<li><button class="list-value" data-list-edit="${i}">${escapeHtml(shown(item.value))}</button><span class="page-meta">${escapeHtml(counted(item.count, noun))}${removeHtml(item)}</span></li>`)).join('');
@@ -50,8 +50,7 @@ export function renderLists(box, state, actions) {
       <div class="actions"><button class="btn" type="submit">Add</button></div></form>` : '';
     const helpHtml = HELP[kind] ? `<p class="page-meta">${escapeHtml(`${HELP[kind]} These are the choices offered when adding or editing a book.`)}</p>` : '';
     box.innerHTML = `<div class="chips">${kindsHtml}</div>${helpHtml}
-      <ul class="list-values">${rowsHtml || '<li class="page-meta">None in use yet.</li>'}</ul>${addHtml}
-      <datalist id="listNames">${optionsHtml}</datalist>`;
+      <ul class="list-values">${rowsHtml || '<li class="page-meta">None in use yet.</li>'}</ul>${addHtml}`;
     const input = box.querySelector('[name="to"]');
     if (input) { input.focus(); input.select(); }
   }
@@ -97,5 +96,7 @@ export function renderLists(box, state, actions) {
     }
   };
 
+  // A name already in the list is offered, to merge into it.
+  wireSuggestions(box, () => [...new Set(valuesOf(state, kind).map(item => lastPart(item.value)))]);
   draw();
 }

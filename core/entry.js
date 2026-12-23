@@ -85,6 +85,20 @@ export function firstPrintedFromText(text) {
 }
 
 /**
+ * A height typed in centimeters, as the millimeters the catalog keeps.
+ * @param {string} text "24.5"; a decimal comma is read too
+ * @returns {{ mm: number|null, problem: string|null }} both null when the box is empty
+ */
+export function heightFromCm(text) {
+  const plain = String(text ?? '').trim();
+  if (!plain) return { mm: null, problem: null };
+  const mm = Math.round(Number(plain.replace(',', '.')) * 10);
+  // No book here is a meter tall: a larger number is millimeters typed by mistake.
+  if (!(mm > 0 && mm < 1000)) return { mm: null, problem: `"${plain}" is not a height in centimeters (such as 24.5).` };
+  return { mm, problem: null };
+}
+
+/**
  * An edition's publishers and places as rows, one per publisher, for the
  * "Title page and copyright page" step. Several publishers are kept in the
  * one text field, in order, with "; " between them ("Harvard University
@@ -288,7 +302,7 @@ export function recordsFromForm(form, existing, context) {
   // check can still be edited.
   const isUnchanged = Boolean(existing) && isbn === existing.edition.isbn;
   if (isbn && !isUnchanged && !hasValidCheckDigit(form.isbn)) problems.push(`"${form.isbn}" is not an ISBN: its last digit does not fit. Check it against the book.`);
-  // The first printing and the other ISBNs (format 6). A form without their boxes
+  // The first printing, the other ISBNs (format 6) and the height. A form without their boxes
   // (undefined) leaves them as they are, so an edit elsewhere never clears them.
   const printing = {};
   if (form.firstPrinted !== undefined) {
@@ -300,6 +314,14 @@ export function recordsFromForm(form, existing, context) {
     const read = otherIsbnsFromText(form.otherIsbns, isbn);
     problems.push(...read.problems);
     printing.otherIsbns = read.isbns;
+  }
+  // A height a person typed is a measure; one left as it was shown keeps its source.
+  if (form.heightCm !== undefined) {
+    const read = heightFromCm(form.heightCm);
+    if (read.problem) problems.push(read.problem);
+    if (read.mm !== (existing ? existing.edition.height : null)) {
+      Object.assign(printing, { height: read.mm, heightSource: read.mm ? 'measured' : null });
+    }
   }
 
   // Authors: an existing record with the same name or name form, or a new one.
@@ -320,9 +342,11 @@ export function recordsFromForm(form, existing, context) {
   // The contents entry a work already has keeps its translator, pages and extent through an edit.
   const entryFor = (workId, fresh) => oldContents.find(entry => entry.work === workId) || fresh;
   let contents;
-  if (form.contents !== null) {
+  // Ticked as holding several works but not listed yet: saved as one book, so
+  // an edit made for another reason is never held up by a missing list.
+  const lines = form.contents === null ? [] : parseContentsLines(form.contents);
+  if (lines.length || (form.contents !== null && oldWorks.length > 1)) {
     contents = [];
-    const lines = parseContentsLines(form.contents);
     const namesOn = line => typedNames(line.author);
     const sameAuthors = (work, line) => {
       const ids = namesOn(line).map(name => known.get(key(name)));
@@ -397,7 +421,7 @@ export function recordsFromForm(form, existing, context) {
       records.push(work);
       contents.push({ ...fresh, work: work.id, version: textOrNull(own.version) });
     }
-    if (!contents.length) problems.push('List at least one work in the contents, one per line.');
+    if (!contents.length) problems.push(`The contents box is empty, which would take this book's ${oldWorks.length} works out of the catalog. List them again, one per line.`);
     contents = withOldPieces(contents, oldContents);
   } else if (form.workId && context.works) {
     // A person confirmed "same work as ...": link to it, and give it a

@@ -17,6 +17,7 @@ const testFiles = [
   '../core/tests/known-sets.tests.js',
   '../core/tests/sets.tests.js',
   '../core/tests/add-check.tests.js',
+  '../core/tests/suggest.tests.js',
   './covers.tests.js',
   './storage.tests.js',
   './speed.tests.js',

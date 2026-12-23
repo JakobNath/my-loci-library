@@ -354,6 +354,41 @@ export const tests = [
     },
   },
   {
+    name: 'a collection whose contents are left blank is saved as one book; a list that held several works may not be emptied',
+    fn() {
+      const fresh = recordsFromForm(blankForm({ title: 'The Greek Plays', authors: ['Mary Lefkowitz'], contents: ' \n' }), null, context());
+      same(fresh.problems, []);
+      same(fresh.records.filter(r => r.type === 'work').map(r => r.title), ['The Greek Plays']);
+      const single = { edition: fresh.records.find(r => r.type === 'edition'), copy: fresh.records.find(r => r.type === 'copy'), works: fresh.records.filter(r => r.type === 'work') };
+      const authors = fresh.records.filter(r => r.type === 'author');
+      const again = recordsFromForm(blankForm({ title: 'The Greek Plays', authors: ['Mary Lefkowitz'], publisher: 'Modern Library', contents: '' }), single, context(authors));
+      same(again.problems, []);
+      same(again.records.map(r => r.type), ['edition'], 'only the publisher changed; the work and its author are kept');
+      const several = recordsFromForm(blankForm({ title: 'Plato I', contents: 'Plato — Euthyphro\nPlato — Apology' }), null, context());
+      const held = { edition: several.records.find(r => r.type === 'edition'), copy: several.records.find(r => r.type === 'copy'), works: several.records.filter(r => r.type === 'work') };
+      const emptied = recordsFromForm(blankForm({ title: 'Plato I', contents: '' }), held, context());
+      ok(emptied.problems[0].includes('2 works'), emptied.problems[0]);
+      same(emptied.records, []);
+    },
+  },
+  {
+    name: 'a height typed in Edit book is saved as measured; one left as it was keeps where it came from',
+    fn() {
+      const cataloged = { edition: { ...chadwick, height: 196, heightSource: 'catalog' }, copy: null, works: [confessions] };
+      const heightAfter = values => {
+        const result = recordsFromForm(blankForm({ title: chadwick.title, ...values }), cataloged, context());
+        const edition = result.records.find(r => r.type === 'edition') || cataloged.edition;
+        return result.problems.length ? result.problems : [edition.height, edition.heightSource];
+      };
+      same(heightAfter({ heightCm: '19.6' }), [196, 'catalog'], 'unchanged');
+      same(heightAfter({}), [196, 'catalog'], 'a form without the box');
+      same(heightAfter({ heightCm: '20.3' }), [203, 'measured']);
+      same(heightAfter({ heightCm: '20,3' }), [203, 'measured'], 'a decimal comma');
+      same(heightAfter({ heightCm: '' }), [null, null], 'cleared');
+      ok(heightAfter({ heightCm: '203' })[0].includes('centimeters'), 'millimeters typed by mistake');
+    },
+  },
+  {
     name: 'a line taken out of a collection\'s contents sends that work to the trash; the others are kept as they were',
     fn() {
       const first = recordsFromForm(blankForm({ title: 'Plato I', contents: 'Plato — Euthyphro\nPlato — Apology\nPlato — Crito' }), null, context());

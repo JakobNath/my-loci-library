@@ -11,6 +11,7 @@ import { parseContentsLines, typedNames } from '../core/contents.js';
 import { helpHtml } from './field-help.js';
 import { workLanguageQuestion, originalTitleQuestion, searchTitle } from '../core/date-search.js';
 import { searchLinkHtml } from './date-help.js';
+import { suggestAttributesHtml } from './suggest.js';
 
 /** The original languages offered as one-tap buttons; any other is typed. */
 export const LANGUAGES = ['English', 'Latin', 'Greek', 'German', 'Hebrew', 'French'];
@@ -19,12 +20,13 @@ export const attr = value => escapeHtml(value ?? '');
 
 /**
  * A labelled box. help: the field's name in FIELD_HELP (ui/field-help.js),
- * for an "i" beside the label; hint: a short line under the box.
+ * for an "i" beside the label; hint: a short line under the box; suggest and
+ * separator: the names offered as it is typed in (ui/suggest.js).
  */
-export function fieldHtml(label, name, value, { missing = false, list = '', type = 'text', help = false, hint = '' } = {}) {
+export function fieldHtml(label, name, value, { missing = false, suggest = '', separator = '', type = 'text', help = false, hint = '' } = {}) {
   const helpParts = help ? helpHtml(name) : { button: '', text: '' };
   const labelHtml = help ? `<span class="field-label">${escapeHtml(label)}${helpParts.button}</span>` : escapeHtml(label);
-  return `<label class="field${missing ? ' is-missing' : ''}">${labelHtml}<input name="${name}" type="${type}" value="${attr(value)}"${list ? ` list="${list}"` : ''} autocomplete="off"${type === 'number' ? ' inputmode="decimal"' : ''}>`
+  return `<label class="field${missing ? ' is-missing' : ''}">${labelHtml}<input name="${name}" type="${type}" value="${attr(value)}"${suggest ? suggestAttributesHtml(suggest, separator) : ''} autocomplete="off"${type === 'number' ? ' inputmode="decimal"' : ''}>`
     + (hint ? `<span class="preview">${escapeHtml(hint)}</span>` : '') + `${helpParts.text}</label>`;
 }
 
@@ -86,14 +88,13 @@ export function subjectsStepHtml(book, choices, fromRecord = []) {
   const tags = [...new Set([...choices.tags.slice(0, MOST_USED_TAGS), ...book.tags])];
   const categoriesHtml = categories.map(category => chipHtml('category', category, category === book.category)).join('');
   const tagsHtml = tags.map(tag => chipHtml('tag', tag, book.tags.includes(tag))).join('');
-  const tagListHtml = `<datalist id="tagList">${choices.tags.map(tag => `<option value="${attr(tag)}">`).join('')}</datalist>`;
   return `<h2 class="step-title">Category and tags</h2>
     <p class="step-hint">${escapeHtml(book.contents !== null ? 'For every work in this book: one broad group, and the topics they are about. Each work can be given its own later, under "Edit the works". Both can wait.' : 'One broad group for the work, and the topics it is about. Every edition of the work shares them. Both can wait.')}</p>
     <form class="form">
       ${categoriesHtml ? `<div class="field">Category<div class="chips">${categoriesHtml}</div>${suggested.length ? `<span class="preview">${escapeHtml(`From the record: ${suggested.join(', ')}`)}</span>` : ''}</div>` : ''}
       ${fieldHtml(categoriesHtml ? 'Or a new category' : 'Category', 'category', '', { help: true })}
       ${tagsHtml ? `<div class="field">Tags${choices.tags.length > MOST_USED_TAGS ? ', the most used' : ''}<div class="chips">${tagsHtml}</div></div>` : ''}
-      ${fieldHtml(tagsHtml ? 'Other tags (separate with ,)' : 'Tags (separate with ,)', 'tags', '', { help: true, list: 'tagList' })}${tagListHtml}
+      ${fieldHtml(tagsHtml ? 'Other tags (separate with ,)' : 'Tags (separate with ,)', 'tags', '', { help: true, suggest: 'tags', separator: ',' })}
       ${navHtml()}</form>`;
 }
 

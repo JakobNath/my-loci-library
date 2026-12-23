@@ -148,6 +148,10 @@ How typed dates are read (the app shows its reading before saving):
 | 1554– | 1554 | null | open |
 | c. 1200 BC | −1200 | −1200 | circa |
 | fl. 1150 | 1150 | 1150 | circa |
+| 479 BC – 55 BC | −479 | −55 | range |
+| 43 BC – 17 | −43 | 17 | range |
+
+An era written once, at the end, applies to every year before it ("500–450 BC"); a year with its own era keeps it.
 
 Centuries follow the historical convention: the 2nd century is 101–200, the 4th century BC is 400–301 BC. "Early", "mid" and "late" are thirds of a century (for the 2nd century: 101–133, 134–166, 167–200). A hyphen, an en dash or the word "to" all mean a range.
 

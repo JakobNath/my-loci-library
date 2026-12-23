@@ -4,7 +4,7 @@ import { anthologyRange } from '../anthology.js';
 import { countPages } from '../pages.js';
 import { estimateSize } from '../sizes.js';
 import { normalizeForSearch, searchTextOf, matchesSearch } from '../search.js';
-import { parseContentsLines, contentsLine, tidyPastedContents } from '../contents.js';
+import { parseContentsLines, contentsLine, contentsSummary, tidyPastedContents } from '../contents.js';
 import { buildLibrary, withSearchText, viewEntries, searchEntries, searchPieces, originalTextHolders, authorLineOf, sortEntries, filterChoices, missingDetails, shownTitle, SORTS } from '../library.js';
 import { equal, same, ok } from './check.js';
 import { newRecord } from '../records.js';
@@ -306,6 +306,39 @@ export const tests = [
     fn() {
       same(parseContentsLines('Augustine — Confessions — A New Translation'), [{ author: 'Augustine', title: 'Confessions — A New Translation', date: null, translator: null }]);
       same(parseContentsLines('Augustine — Confessions — c. 397'), [{ author: 'Augustine', title: 'Confessions', date: 'c. 397', translator: null }]);
+    },
+  },
+  {
+    name: 'a plain hyphen before a date starts the date; other hyphens stay in the title',
+    fn() {
+      const read = line => { const [work] = parseContentsLines(line); return [work.author, work.title, work.date]; };
+      same(read('The Bacchanals - 405 BC'), [null, 'The Bacchanals', '405 BC']);
+      same(read('Euripides - The Bacchanals - 405BC'), ['Euripides', 'The Bacchanals', '405BC']);
+      same(read('Euripides — The Bacchanals – 405 BC'), ['Euripides', 'The Bacchanals', '405 BC']);
+      same(read('Confucius - The Analects - 479 BC - 55 BC'), ['Confucius', 'The Analects', '479 BC - 55 BC'], 'a hyphen inside the date');
+      same(read('The Didache - early 2nd c.'), [null, 'The Didache', 'early 2nd c.']);
+      same(read('Shakespeare - Henry IV, Part 1 - 1597'), ['Shakespeare', 'Henry IV, Part 1', '1597'], 'a part\'s number before a year');
+      for (const title of ['Romans 1–8', 'Romans 1 - 8', 'Writings, 1775 - 1783', 'Speeches, 44 - 43 BC', 'Euripides - The Bacchanals', 'Catch - 22']) {
+        same(read(title), [null, title, null], title);
+      }
+      same(read('Paine — Writings, 1775 - 1783 — 1795'), ['Paine', 'Writings, 1775 - 1783', '1795']);
+      same(parseContentsLines('Psalm 23 - 1536 — trans. L. W. Spitz'), [{ author: null, title: 'Psalm 23', date: '1536', translator: 'L. W. Spitz' }]);
+    },
+  },
+  {
+    name: 'the line under the contents box says how many works, authors and dates were read',
+    fn() {
+      equal(contentsSummary('Euripides - Ion - 413 BC\nEuripides — Helen\n\nRhesus'), 'Read as 3 works: 2 with an author, 1 with a date.');
+      equal(contentsSummary('Euripides — Helen — 412 BC'), 'Read as 1 work: 1 with an author, 1 with a date.');
+      equal(contentsSummary('Helen\nIon'), 'Read as 2 works: none with an author, none with a date.');
+      equal(contentsSummary(' \n'), '');
+    },
+  },
+  {
+    name: 'a pasted list whose lines end in "— 1847" keeps its years: they are no page column',
+    fn() {
+      equal(tidyPastedContents('Agnes Grey — 1847\nThe Tenant of Wildfell Hall - 1848'), 'Agnes Grey — 1847\nThe Tenant of Wildfell Hall - 1848');
+      equal(tidyPastedContents('Preface — 12\nThe Trial — 183'), 'Preface —\nThe Trial —', 'shorter numbers are pages');
     },
   },
   {

@@ -45,6 +45,25 @@ export const tests = [
   reads('5th century', 401, 500, 'century'),
   reads('AD 397', 397, 397, 'exact'),
   reads('c. 1418–27', 1418, 1427, 'circa'),
+  // An era written on both ends, and written against its year.
+  reads('479BC - 55 BC', -479, -55, 'range'),
+  reads('479 BCE-55 BCE', -479, -55, 'range'),
+  reads('479 BC to 455 BC', -479, -455, 'range'),
+  reads('c. 479 BC – 455 BC', -479, -455, 'circa'),
+  reads('479 B.C. – 455 B.C.', -479, -455, 'range'),
+  reads('479-55 BC', -479, -455, 'range'),
+  reads('5th c. BC – 4th c. BC', -500, -301, 'century'),
+  reads('1st c. BC – 1st c. AD', -100, 100, 'century'),
+  reads('late 5th c. BC – 399 BC', -434, -399, 'range'),
+  reads('AD 100 – AD 120', 100, 120, 'range'),
+  reads('100 AD – 120 AD', 100, 120, 'range'),
+  reads('405BC', -405, -405, 'exact'),
+  reads('405bce', -405, -405, 'exact'),
+  reads('27 BC–AD9', -27, 9, 'range'),
+  {
+    name: 'a span that runs backwards across its eras is refused, not turned round',
+    fn() { same(['100 AD – 50 BC', '55 BC – 479 BC'].map(text => parseDating(text).ok), [false, false]); },
+  },
   {
     name: 'the 2nd century is 101 to 200, and there is no year 0',
     fn() {

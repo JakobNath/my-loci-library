@@ -13,22 +13,12 @@ import { toggleHelp } from './field-help.js';
 import { iconHtml } from './icons.js';
 import { workDateQuestion } from '../core/date-search.js';
 import { dateRuleHtml, searchLinkHtml, refreshSearchLink, kindChipsHtml, kindForDating, toggleKind, chosenDatingKind, revisedHtml, useVersionChip } from './date-help.js';
+import { suggestAttributesHtml, wireSuggestions, catalogNames } from './suggest.js';
 
 const attr = value => escapeHtml(value ?? '');
-const fieldHtml = (label, name, value, list = '') => `<label class="field">${escapeHtml(label)}<input name="${name}" value="${attr(value)}"${list ? ` list="${list}"` : ''} autocomplete="off"></label>`;
+const fieldHtml = (label, name, value, suggest = '', separator = '') => `<label class="field">${escapeHtml(label)}`
+  + `<input name="${name}" value="${attr(value)}"${suggest ? suggestAttributesHtml(suggest, separator) : ''} autocomplete="off"></label>`;
 const splitTags = text => String(text || '').split(',').map(tag => tag.trim()).filter(Boolean);
-
-// The languages and categories already used, offered as the boxes are typed in.
-function datalistsHtml(library) {
-  const languages = new Set(['English', 'Latin', 'Greek', 'German', 'Hebrew', 'French']);
-  const categories = new Set();
-  for (const work of library.worksById.values()) {
-    if (work.originalLanguage) languages.add(work.originalLanguage);
-    if (work.category) categories.add(work.category);
-  }
-  const list = (id, values) => `<datalist id="${id}">${[...values].sort().map(value => `<option value="${attr(value)}">`).join('')}</datalist>`;
-  return list('workLanguages', languages) + list('workCategories', categories);
-}
 
 function rowHtml(work, i, authorNames, { translator, version }) {
   // A final revised edition is no second opinion: a work with one dating and a revision is not disputed.
@@ -36,18 +26,19 @@ function rowHtml(work, i, authorNames, { translator, version }) {
   const disputed = opinions.length > 1;
   const dating = workingDating(work);
   const revised = revisedDating(work);
+  // The search sits right under the date box, where it is looked for (docs/decisions/screens.md, 23 December 2026).
+  const searchHtml = `<p class="search-line">${searchLinkHtml(workDateQuestion(work.title, authorNames))}</p>`;
   const dateHtml = disputed
-    ? `<p class="preview">${escapeHtml(`${opinions.length} datings (working: ${dating.text}); changed in the entry form of a book holding only this work.`)}</p><input type="hidden" name="dating" value="">`
-    : `<label class="field">Original date<input name="dating" value="${attr(dating ? dating.text : '')}" placeholder="c. 397, 4th c. BC" autocomplete="off"><span class="preview" data-preview></span></label>`
+    ? `<p class="preview">${escapeHtml(`${opinions.length} datings (working: ${dating.text}); changed in the entry form of a book holding only this work.`)}</p><input type="hidden" name="dating" value="">${searchHtml}`
+    : `<label class="field">Original date<input name="dating" value="${attr(dating ? dating.text : '')}" placeholder="c. 397, 4th c. BC" autocomplete="off"><span class="preview" data-preview></span></label>${searchHtml}`
       + kindChipsHtml(kindForDating(dating && dating.kind))
       + revisedHtml({ first: dating ? dating.text : '', revised: revised ? revised.text : '', version });
-  const searchHtml = `<p class="search-line">${searchLinkHtml(workDateQuestion(work.title, authorNames))}</p>`;
   return `<fieldset data-row="${attr(work.id)}"><legend>${escapeHtml(`${i + 1}. ${work.title}`)}</legend>
       ${fieldHtml('Title', 'title', work.title)}
-      <div class="field-row">${fieldHtml('Original title', 'originalTitle', work.originalTitle)}${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, 'workLanguages')}</div>
-      ${dateHtml}${searchHtml}
+      <div class="field-row">${fieldHtml('Original title', 'originalTitle', work.originalTitle)}${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, 'languages')}</div>
+      ${dateHtml}
       ${fieldHtml('Translator of this work, if not the whole book\'s', 'translator', translator)}
-      <div class="field-row">${fieldHtml('Category', 'category', work.category, 'workCategories')}${fieldHtml('Tags (separate with ,)', 'tags', work.tags.join(', '))}</div>
+      <div class="field-row">${fieldHtml('Category', 'category', work.category, 'categories')}${fieldHtml('Tags (separate with ,)', 'tags', work.tags.join(', '), 'tags', ',')}</div>
     </fieldset>`;
 }
 
@@ -72,15 +63,15 @@ export function render(container, state, actions) {
       <div class="problems" hidden></div>
       <fieldset><legend>Same for all</legend>
         <p class="preview">Fills every work below whose own box is left empty.</p>
-        <div class="field-row">${fieldHtml('Original language', 'sameLanguage', '', 'workLanguages')}${fieldHtml('Category', 'sameCategory', '', 'workCategories')}</div>
-        ${fieldHtml('Tags (separate with ,)', 'sameTags', '')}
+        <div class="field-row">${fieldHtml('Original language', 'sameLanguage', '', 'languages')}${fieldHtml('Category', 'sameCategory', '', 'categories')}</div>
+        ${fieldHtml('Tags (separate with ,)', 'sameTags', '', 'tags', ',')}
       </fieldset>
       ${rowsHtml}
       <div class="actions"><button class="btn btn-primary" type="submit">Save the works</button><a class="btn" href="#/edit/${escapeHtml(entry.id)}">Change the list of works</a></div>
-      ${datalistsHtml(state.library)}
     </form>`;
 
   const form = container.querySelector('form');
+  wireSuggestions(form, catalogNames(state));
   form.querySelectorAll('[name="dating"]').forEach(showPreview);
   container.oninput = event => { if (event.target.name === 'dating') showPreview(event.target); };
   // The search asks about the title as typed now.

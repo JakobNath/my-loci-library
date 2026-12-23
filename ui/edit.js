@@ -1,49 +1,50 @@
 // The entry and editing form: the book (edition), its work or its contents,
 // and our copy. Typed dates are read as they are typed, with a preview.
-// Suggestions come from what the catalog already holds (<datalist>).
+// Names the catalog already holds are offered as they are typed (ui/suggest.js).
 // Building the records is core's job (core/entry.js); this file only draws
 // the form and reads it back.
 
 import { escapeHtml } from '../core/html.js';
-import { parseDating, formatYearRange, opinionsOf, revisedDating, workingDating } from '../core/dating.js';
-import { contentsLine } from '../core/contents.js';
+import { parseDating, formatYearRange, formatWorkDate, opinionsOf, revisedDating, workingDating } from '../core/dating.js';
+import { contentsLine, parseContentsLines, typedNames } from '../core/contents.js';
 import { recordsFromForm, formFromWish } from '../core/entry.js';
 import { STATUSES, ROLES, withField } from '../core/records.js';
 import { trashBook, trashRecord } from '../core/trash.js';
 import { iconHtml } from './icons.js';
 import { helpHtml, toggleHelp } from './field-help.js';
 import { fillImages } from './images.js';
-import { wireTidyPaste } from './paste-contents.js';
-import { workDateQuestion, searchTitle } from '../core/date-search.js';
+import { wireContentsBox, contentsReadHtml } from './paste-contents.js';
+import { suggestAttributesHtml, wireSuggestions, catalogNames } from './suggest.js';
+import { workDateQuestion, contentsQuestion, firstEditionQuestion, searchTitle } from '../core/date-search.js';
 import { dateRuleHtml, searchLinkHtml, refreshSearchLink, kindChipsHtml, kindForDating, toggleKind, chosenDatingKind, revisedHtml, useVersionChip } from './date-help.js';
 import { bindingChoicesHtml, toggleBindingChip, readBindingChoices } from './binding-choices.js';
 
 const attr = value => escapeHtml(value ?? '');
 
-// help: the field's name in FIELD_HELP (ui/field-help.js), for an "i" beside the label.
-function fieldHtml(label, name, value, { type = 'text', list = '', wide = false, hint = '', help = false } = {}) {
+// help: the field's name in FIELD_HELP (ui/field-help.js), for an "i" beside the label; decimal: a
+// number that may have a fraction, so a phone's keypad has a point; suggest and separator: the names
+// offered as the box is typed in.
+function fieldHtml(label, name, value, { type = 'text', decimal = false, suggest = '', separator = '', wide = false, hint = '', help = false } = {}) {
   const helpParts = help ? helpHtml(name) : { button: '', text: '' };
   const labelHtml = help ? `<span class="field-label">${escapeHtml(label)}${helpParts.button}</span>` : escapeHtml(label);
   return `<label class="field"${wide ? ' style="grid-column:1/-1"' : ''}>${labelHtml}`
-    + `<input name="${name}" type="${type}" value="${attr(value)}"${list ? ` list="${list}"` : ''}${type === 'number' ? ' inputmode="numeric"' : ''}>`
+    + `<input name="${name}" type="${type}" value="${attr(value)}"${suggest ? suggestAttributesHtml(suggest, separator) : ''} autocomplete="off"${type === 'number' ? ` inputmode="${decimal ? 'decimal' : 'numeric'}"` : ''}>`
     + (hint ? `<span class="preview">${escapeHtml(hint)}</span>` : '') + `${helpParts.text}</label>`;
 }
 
-function datalistsHtml(library, settings) {
-  const sets = { authors: new Set(), publishers: new Set(), places: new Set(), series: new Set(), sets: new Set(), languages: new Set(), categories: new Set() };
-  const locations = [new Set(), new Set(), new Set(), new Set()];
-  for (const author of library.authorsById.values()) sets.authors.add(author.name);
-  for (const entry of library.entries) {
-    const e = entry.edition;
-    [['publishers', e.publisher], ['places', e.place], ['series', e.series], ['sets', e.set]].forEach(([name, value]) => value && sets[name].add(value));
-    e.languages.forEach(language => sets.languages.add(language));
-    entry.works.forEach(work => work.category && sets.categories.add(work.category));
-    for (const copy of entry.copies) {
-      copy.location.forEach((part, i) => locations[i] && locations[i].add(part));
-    }
-  }
-  const list = (id, values) => `<datalist id="${id}">${[...values].sort().map(value => `<option value="${attr(value)}">`).join('')}</datalist>`;
-  return Object.entries(sets).map(([id, values]) => list(id, values)).join('') + locations.map((values, i) => list(`location${i}`, values)).join('');
+const WORK_DATES_SHOWN = 4; // a longer collection's dates are on "Works in this book"
+
+// The year this book first came out in any edition. A collection's works have dates of their own,
+// listed here because this box is where people look for them (docs/decisions/screens.md, 23 December 2026).
+function firstPrintedHtml(edition, works, question, { style, worksHref }) {
+  const isAnthology = works.length > 1;
+  const dates = works.slice(0, WORK_DATES_SHOWN).map(work => `<li>${escapeHtml(`${work.title}: ${formatWorkDate(work, style) || 'no date yet'}`)}</li>`).join('');
+  const more = works.length - WORK_DATES_SHOWN;
+  const datesHtml = isAnthology ? `<div class="work-dates"><p class="preview">${escapeHtml(`One year only, for the collection. The ${works.length} works in it have their own dates:`)}</p>`
+    + `<ul class="preview">${dates}${more > 0 ? `<li>and ${more} more</li>` : ''}</ul><a class="link" href="${attr(worksHref)}">Change the works' dates</a></div>` : '';
+  return fieldHtml(isAnthology ? 'When this collection first came out' : 'First edition\'s year', 'firstPrinted', edition.firstPrinted, { type: 'number', help: true })
+    + '<div class="field-tools"><button type="button" class="chip" data-action="same-printing">Same as this printing</button>'
+    + `${searchLinkHtml(question, 'first-edition')}</div>${datesHtml}`;
 }
 
 function datingRowHtml(dating, i) {
@@ -102,7 +103,7 @@ export function render(container, state, actions) {
   const revisedBoxHtml = revisedHtml({ first: (workingDating(work) || {}).text || '', revised: (revisedDating(work) || {}).text || '', version });
   const contributorsHtml = [...edition.contributors, { name: '', role: 'translator' }].map(contributorRowHtml).join('');
   const statusHtml = STATUSES.map(status => `<option${status === copy.status ? ' selected' : ''}>${status}</option>`).join('');
-  const locationHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'location', copy.location[i], { list: `location${i}` })).join('');
+  const locationHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'location', copy.location[i], { suggest: `location${i}` })).join('');
   const backHtml = entry ? `<a class="back" href="#/book/${attr(entry.id)}">${iconHtml('back')} Back to the book</a>`
     : wish ? `<a class="back" href="#/wishlist">${iconHtml('back')} Wishlist</a>` : '';
   const titleHtml = entry ? 'Edit book' : wish ? 'Add the book you bought' : 'Add a book';
@@ -120,8 +121,10 @@ export function render(container, state, actions) {
   // Pieces (the short items of a known set's volume) have no box here; saving keeps them as they are.
   const pieceCount = (edition.contents || []).filter(item => item.piece).length;
   const piecesHtml = pieceCount ? `<p class="page-meta">${pieceCount === 1 ? 'One shorter piece' : `${pieceCount} shorter pieces`} from the set's list ${pieceCount === 1 ? 'is' : 'are'} also in this book and kept as ${pieceCount === 1 ? 'it is' : 'they are'}.</p>` : '';
-  // The boxes as first drawn, for the search links' first questions; a click asks about what is typed then.
-  const form0 = { title: edition.title, subtitle: edition.subtitle || '', set: edition.set || '', volume: edition.volume || '', authors: authorsText };
+  // The book as first drawn, for the search links' first questions; a click asks about what is typed then.
+  const named = role => edition.contributors.filter(person => person.role === role).map(person => person.name);
+  const drawn = { ...edition, authors: isAnthology ? contentsAuthors(contentsText) : typedNames(authorsText), translators: named('translator'), editors: named('editor'), kind: '' };
+  const firstEditionHtml = firstPrintedHtml(edition, entry ? entry.works : [], QUESTIONS['first-edition'](drawn), { style: state.settings.dateStyle, worksHref: entry ? `#/edit/${entry.id}/works` : '' });
   const trashHtml = entry ? '<button class="btn" type="button" data-action="trash">Move to trash</button>' : '';
   // A volume of a set with its own value (core/value.js): say how this copy's value is counted.
   const set = entry && entry.set && entry.set.value !== null ? entry.set : null;
@@ -135,44 +138,47 @@ export function render(container, state, actions) {
         ${fieldHtml('Subtitle', 'subtitle', edition.subtitle, { wide: true })}
         ${foundHtml}
         <label class="check"><input type="checkbox" name="several"${isAnthology ? ' checked' : ''}> This book holds several works (an anthology)</label>${photoHintHtml}
-        <div data-single${isAnthology ? ' hidden' : ''}>${fieldHtml('Authors (separate with ;)', 'authors', authorsText, { list: 'authors', wide: true })}</div>
-        <label class="field" data-several${isAnthology ? '' : ' hidden'}>Contents: one work per line, as "Author — Title — date" (author and date optional). A table of contents can be pasted here.
-          ${contentsPhotoHtml}<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(contentsText)}</textarea></label>
+        <div data-single${isAnthology ? ' hidden' : ''}>${fieldHtml('Authors (separate with ;)', 'authors', authorsText, { suggest: 'authors', separator: ';', wide: true })}</div>
+        <div data-several${isAnthology ? '' : ' hidden'}><label class="field">Contents: one work per line, as "Author — Title — date" (author and date optional). Type -- for the long dash. A table of contents can be pasted here.
+          ${contentsPhotoHtml}<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(contentsText)}</textarea>${contentsReadHtml(contentsText)}</label>
+          <div class="field-tools">${searchLinkHtml(QUESTIONS.contents(drawn), 'contents', 'Search the web for the contents')}</div></div>
         ${worksLinkHtml}${piecesHtml}
         ${contributorsHtml}<button type="button" class="link" data-action="contributor">Add another contributor</button>
         <label class="check"><input type="checkbox" name="variousTranslators"${edition.variousTranslators ? ' checked' : ''}> <span class="field-label">Various translators${helpHtml('variousTranslators').button}</span></label>${helpHtml('variousTranslators').text}
       </fieldset>
       <fieldset data-work${isAnthology ? ' hidden' : ''}><legend>The work</legend>
-        <div data-single>${dateRuleHtml()}${datingsHtml}${kindChipsHtml(kindForDating(workingKind))}${revisedBoxHtml}<p class="search-line">${searchLinkHtml(workQuestion(form0))}</p><button type="button" class="link" data-action="dating">Add another dating</button>
+        <div data-single>${dateRuleHtml()}${datingsHtml}<p class="search-line">${searchLinkHtml(QUESTIONS.work(drawn))}</p>${kindChipsHtml(kindForDating(workingKind))}${revisedBoxHtml}<button type="button" class="link" data-action="dating">Add another dating</button>
         <div class="field-row">${fieldHtml('Original title', 'originalTitle', work.originalTitle, { help: true })}</div></div>
-        <div class="field-row">${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, { list: 'languages', help: true })}${fieldHtml('Category', 'category', work.category, { list: 'categories', help: true })}</div>
-        <div class="field-row">${fieldHtml('Tags (separate with ,)', 'tags', work.tags.join(', '), { help: true })}</div>
+        <div class="field-row">${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, { suggest: 'languages', help: true })}${fieldHtml('Category', 'category', work.category, { suggest: 'categories', help: true })}</div>
+        <div class="field-row">${fieldHtml('Tags (separate with ,)', 'tags', work.tags.join(', '), { suggest: 'tags', separator: ',', help: true })}</div>
       </fieldset>
       <fieldset><legend>Edition</legend>
-        <div class="field-row">${fieldHtml('Publisher', 'publisher', edition.publisher, { list: 'publishers' })}${fieldHtml('Place', 'place', edition.place, { list: 'places' })}</div>
-        <div class="field-row">${fieldHtml('Year of this edition or printing', 'year', edition.year, { type: 'number' })}${fieldHtml('First edition\'s year', 'firstPrinted', edition.firstPrinted, { type: 'number', help: true })}${fieldHtml('Edition', 'editionStatement', edition.editionStatement, { help: true })}</div>
-        <div class="field-row">${fieldHtml('Series', 'series', edition.series, { list: 'series', help: true })}${fieldHtml('Number', 'seriesNumber', edition.seriesNumber)}</div>
-        <div class="field-row">${fieldHtml('Set', 'set', edition.set, { list: 'sets', help: true })}${fieldHtml('Volume', 'volume', edition.volume)}</div>
+        <div class="field-row">${fieldHtml('Publisher', 'publisher', edition.publisher, { suggest: 'publishers', separator: ';' })}${fieldHtml('Place', 'place', edition.place, { suggest: 'places', separator: ';' })}</div>
+        <div class="field-row">${fieldHtml('Year of this edition or printing', 'year', edition.year, { type: 'number' })}${fieldHtml('Edition', 'editionStatement', edition.editionStatement, { help: true })}</div>
+        <div>${firstEditionHtml}</div>
+        <div class="field-row">${fieldHtml('Series', 'series', edition.series, { suggest: 'series', help: true })}${fieldHtml('Number', 'seriesNumber', edition.seriesNumber)}</div>
+        <div class="field-row">${fieldHtml('Set', 'set', edition.set, { suggest: 'sets', help: true })}${fieldHtml('Volume', 'volume', edition.volume)}</div>
         <div class="field-row">${fieldHtml('ISBN', 'isbn', edition.isbn)}${fieldHtml('Other ISBNs (separate with ;)', 'otherIsbns', edition.otherIsbns.join('; '), { help: true })}</div>
-        <div class="field-row">${fieldHtml('Pages, as printed', 'pages', edition.pages, { help: true })}${fieldHtml('Languages (separate with ,)', 'languages', edition.languages.join(', '), { help: true })}</div>
+        <div class="field-row">${fieldHtml('Pages, as printed', 'pages', edition.pages, { help: true })}${fieldHtml('Height in cm', 'heightCm', edition.height ? edition.height / 10 : '', { type: 'number', decimal: true, hint: edition.height && edition.heightSource === 'catalog' ? 'From a library record. A height you type replaces it.' : '' })}</div>
+        <div class="field-row">${fieldHtml('Languages (separate with ,)', 'languages', edition.languages.join(', '), { suggest: 'languages', separator: ',', help: true })}</div>
         <div class="field-row"><label class="field">Format<select name="medium"><option value="physical">Physical</option><option value="logos"${edition.medium === 'logos' ? ' selected' : ''}>Logos</option></select></label>${fieldHtml('Logos resource ID', 'logosId', edition.logosId)}</div>
       </fieldset>
       <fieldset><legend>${escapeHtml(copyLegend)}</legend>
         ${bindingChoicesHtml(copy, state.settings)}
         <div class="field-row">${fieldHtml('Acquired', 'acquired', copy.acquired, { hint: '"2019", "before 2015", or blank' })}</div>
         <div class="field-row">${locationHtml}</div>
-        <div class="field-row">${fieldHtml('Price paid', 'price', copy.price, { type: 'number' })}${fieldHtml('Estimated value', 'value', copy.value, { type: 'number', hint: valueHint })}
+        <div class="field-row">${fieldHtml('Price paid', 'price', copy.price, { type: 'number', decimal: true })}${fieldHtml('Estimated value', 'value', copy.value, { type: 'number', decimal: true, hint: valueHint })}
           <label class="field">Status<select name="status">${statusHtml}</select></label></div>
         ${historyHtml}
         <label class="check"><input type="checkbox" name="markings"${copy.markings ? ' checked' : ''}> Writing or markings when acquired</label>
         <label class="field">Notes<textarea name="notes" rows="4">${escapeHtml(copy.notes)}</textarea></label>
       </fieldset>
       <div class="actions"><button class="btn btn-primary" type="submit">Save</button>${trashHtml}</div>
-      ${datalistsHtml(state.library, state.settings)}
     </form>`;
 
   const form = container.querySelector('form');
-  wireTidyPaste(form);
+  wireContentsBox(form);
+  wireSuggestions(form, catalogNames(state));
   fillImages(container, actions.imageUrl);
   let foundAccepted = false;
   form.querySelectorAll('[name="datingText"]').forEach(showPreview);
@@ -195,11 +201,15 @@ export function render(container, state, actions) {
   container.onclick = event => {
     if (event.target.dataset.help) { toggleHelp(container, event.target); return; }
     const searchKind = event.target.dataset.searchWeb;
-    if (searchKind) refreshSearchLink(event.target, workQuestion(typedNames(form)));
+    if (searchKind) refreshSearchLink(event.target, QUESTIONS[searchKind](bookAsTyped(form)));
     const action = event.target.dataset.action;
     if (action === 'date-kind') toggleKind(event.target);
     if (action === 'binding-part') toggleBindingChip(event.target);
     if (action === 'version-chip') useVersionChip(event.target);
+    if (action === 'same-printing') {
+      form.firstPrinted.value = form.year.value;
+      form.firstPrinted.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (action === 'dating') event.target.insertAdjacentHTML('beforebegin', datingRowHtml({ text: '', note: '' }, form.querySelectorAll('.dating-row').length));
     if (action === 'trash') moveToTrash(entry, state, actions);
     if (action === 'contributor') event.target.insertAdjacentHTML('beforebegin', contributorRowHtml({ name: '', role: 'translator' }));
@@ -222,7 +232,8 @@ export function render(container, state, actions) {
     const existing = entry ? { edition: entry.edition, copy: chosenCopy, works: entry.works } : null;
     // A work this book no longer lists is trashed only when no other book holds it.
     const usedElsewhere = workId => state.library.entries.some(other => other !== entry && other.edition.contents.some(piece => piece.work === workId));
-    const result = recordsFromForm(readForm(form), existing, { newId: actions.newId, now: actions.now(), today: actions.today(), authors: [...state.library.authorsById.values()], usedElsewhere });
+    const typed = readForm(form);
+    const result = recordsFromForm(typed, existing, { newId: actions.newId, now: actions.now(), today: actions.today(), authors: [...state.library.authorsById.values()], usedElsewhere });
     const problems = form.querySelector('.problems');
     if (result.problems.length) {
       problems.textContent = result.problems.join(' ');
@@ -243,7 +254,9 @@ export function render(container, state, actions) {
     }
     if (await actions.saveRecords(result.records)) {
       actions.setDraft('');
-      actions.showNote(wish ? 'Added to the library, and taken off the wishlist' : 'Saved');
+      // Ticked as several works with none listed: saved as one book, and said so.
+      const isUnlisted = typed.contents !== null && !typed.contents.trim();
+      actions.showNote(wish ? 'Added to the library, and taken off the wishlist' : isUnlisted ? 'Saved as one book, since no contents are listed yet' : 'Saved');
       actions.leaveForm(`#/book/${result.editionId}`);
     }
   };
@@ -268,17 +281,26 @@ function showPreview(input) {
   preview.innerHTML = `Read as <strong>${escapeHtml(formatYearRange(earliest, latest))}</strong> (${escapeHtml(certainty)})`;
 }
 
-// The title and authors as typed now, for the search question.
-function typedNames(form) {
-  const data = new FormData(form);
+// What each "Search the web" link asks about a book, by the link's kind.
+const QUESTIONS = {
+  work: book => workDateQuestion(searchTitle(book), book.authors, book.kind),
+  contents: book => contentsQuestion(book, book),
+  'first-edition': book => firstEditionQuestion(book, book),
+};
+
+// A collection has no box for authors: they are the ones its lines name.
+const contentsAuthors = text => [...new Set(parseContentsLines(text).flatMap(line => typedNames(line.author)))];
+
+// The book as typed now, for the search questions.
+function bookAsTyped(form) {
+  const { title, subtitle, set, volume, series, publisher, year, authors, contributors, contents } = readForm(form);
+  const named = role => contributors.filter(person => person.role === role && person.name).map(person => person.name);
   const kinds = form.querySelector('[data-single] .date-kinds');
   return {
-    title: String(data.get('title') || ''), subtitle: String(data.get('subtitle') || ''), set: String(data.get('set') || ''), volume: String(data.get('volume') || ''),
-    authors: String(data.get('authors') || ''), kind: kinds ? kinds.dataset.kind : '',
+    title, subtitle, set, volume, series, publisher, year, authors: contents === null ? authors : contentsAuthors(contents),
+    translators: named('translator'), editors: named('editor'), kind: kinds ? kinds.dataset.kind : '',
   };
 }
-
-const workQuestion = typed => workDateQuestion(searchTitle(typed), typed.authors.split(';'), typed.kind);
 
 // The form's values in the shape core/entry.js expects.
 function readForm(form) {
@@ -295,7 +317,7 @@ function readForm(form) {
     contributors: data.getAll('contributorName').map((name, i) => ({ name: name.toString().trim(), role: roles[i] })),
     publisher: text('publisher'), place: text('place'), year: text('year'), firstPrinted: text('firstPrinted'), editionStatement: text('editionStatement'),
     series: text('series'), seriesNumber: text('seriesNumber'),
-    set: text('set'), volume: text('volume'), isbn: text('isbn'), otherIsbns: text('otherIsbns'), pages: text('pages'), languages: list('languages', ','),
+    set: text('set'), volume: text('volume'), isbn: text('isbn'), otherIsbns: text('otherIsbns'), pages: text('pages'), heightCm: text('heightCm'), languages: list('languages', ','),
     medium: text('medium') || 'physical', logosId: text('logosId'),
     contents: data.get('several') ? text('contents') : null,
     variousTranslators: Boolean(data.get('variousTranslators')),

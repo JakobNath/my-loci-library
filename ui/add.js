@@ -29,7 +29,8 @@ import { lookUpGoogleBooks } from '../edges/lookup-googlebooks.js';
 import { lookUpHathiTrust } from '../edges/lookup-hathitrust.js';
 import { lookUpWorks } from '../edges/lookup-wikidata.js';
 import { photoButtonsHtml } from './photo-buttons.js';
-import { wireTidyPaste } from './paste-contents.js';
+import { wireContentsBox, contentsReadHtml } from './paste-contents.js';
+import { wireSuggestions, catalogNames } from './suggest.js';
 import { parseContentsLines, typedNames } from '../core/contents.js';
 import { normalizeForSearch } from '../core/search.js';
 import { toggleHelp } from './field-help.js';
@@ -93,7 +94,8 @@ export function render(container, state, actions) {
     <div id="step" hidden></div>`;
   const scanArea = container.querySelector('#scan');
   const stepArea = container.querySelector('#step');
-  wireTidyPaste(stepArea);
+  wireContentsBox(stepArea);
+  wireSuggestions(stepArea, catalogNames(state));
   const find = container.querySelector('#find');
   showShelf();
   if (usb) find.focus();
@@ -731,7 +733,7 @@ export function render(container, state, actions) {
     if (set) {
       return `<h2 class="step-title">The works in this volume</h2>
         <p class="step-hint">${escapeHtml(`From the ${set.checked ? 'checked ' : ''}list of ${set.set}, volume ${book.knownVolume.label}. Correct any line your copy differs in; a line left as it is keeps the list's original title, language and translator. A translator can be added at the end of a line: "— trans. Edward Sittler". Each work's language and date come next, one card each.`)}</p>
-        <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea></label>${searchHtml}
+        <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea>${contentsReadHtml(lines)}</label>${searchHtml}
           <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button class="btn btn-primary btn-big" type="submit">Next</button></div></form>`;
     }
     const hint = book.contentsOffered
@@ -747,7 +749,7 @@ export function render(container, state, actions) {
       : pagesHtml + photoButtonsHtml('contents', pages.length ? 'Photograph the next page' : 'Photograph the contents page', 'Kept with the book, so the works can be typed in later');
     return `<h2 class="step-title">${escapeHtml(book.contentsOffered ? 'Is this a collection of works?' : 'Which works does it hold?')}</h2>
       <p class="step-hint">${escapeHtml(hint)}</p>${copyHint}
-      <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea></label>${searchHtml}${editedByHtml(lines)}
+      <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea>${contentsReadHtml(lines)}</label>${searchHtml}${editedByHtml(lines)}
         <div class="choices">${photoHtml}${choiceHtml('single', 'No, it is one work', 'These are chapters or parts of one work')}</div>
         <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button class="btn btn-primary btn-big" type="submit">Yes, these works</button></div></form>`;
   }
@@ -814,9 +816,9 @@ export function render(container, state, actions) {
       <div class="choices">${suggestionsHtml}</div>${waitingHtml}${problemHtml}
       <form class="form"><label class="field">Or type a date<input name="dating" value="${attr(book.dating)}" placeholder="c. 397, 1530–59, early 2nd c." autocomplete="off"></label>
         <p class="preview" data-preview></p>
+        <p class="search-line">${searchLinkHtml(workDateQuestion(searchTitle(book.found), book.found.authors, book.datingKind))}</p>
         ${kindChipsHtml(book.datingKind)}
         ${revisedHtml({ first: book.dating, revised: book.revised, version: book.version })}
-        <p class="search-line">${searchLinkHtml(workDateQuestion(searchTitle(book.found), book.found.authors, book.datingKind))}</p>
         <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button type="button" class="btn" data-action="unknown">Don't know</button>
           <button class="btn btn-primary btn-big" type="submit">Next</button></div></form>`;
   }
@@ -884,7 +886,7 @@ export function render(container, state, actions) {
     const isFilling = (state.batchLocation || []).filter(Boolean).length > 0;
     const placesHtml = recentPlaces()
       .map((place, i) => choiceHtml('place', place, i === 0 && isFilling ? 'The shelf you are filling: goes after the last book added' : '', place)).join('');
-    const partsHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'where', book.location[i] || '')).join('');
+    const partsHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'where', book.location[i] || '', { suggest: `location${i}` })).join('');
     return `<h2 class="step-title">Where does it go?</h2><p class="step-hint">Tap a shelf you have used, or type a new place below.</p>
       <div class="choices">${placesHtml}${choiceHtml('place', 'No place yet', 'It can be shelved later', '')}</div>
       <form class="form"><p class="step-hint">Or type a new place:</p><div class="field-row">${partsHtml}</div>
