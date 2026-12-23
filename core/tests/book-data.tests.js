@@ -424,6 +424,45 @@ export const tests = [
       ok(both.includes('"marx"') && both.includes('"engels"'), 'a reader of two authors is asked about both at once');
     },
   },
+  // Recorded on 23 December 2026, with the query that also asks labels for every language and other titles.
+  {
+    name: 'an author whose only label is the one for every language is still found: Jane Austen; an English one comes first',
+    fn() {
+      const found = worksFromWikidata(JSON.parse(wikidata.austenShared.answer), wikidata.austenShared.titles);
+      same(['Pride and Prejudice', 'Emma'].map(title => [found.get(title).date, found.get(title).authors.join()]), [['1813', 'Jane Austen'], ['1815', 'Jane Austen']]);
+      const query = worksQuery(['Emma'], 'Jane Austen');
+      ok(query.includes('"Emma"@en "Emma"@mul'), 'titles are asked under both labels');
+      ok(query.includes('COALESCE(?englishName, ?sharedName)'), 'Plato, not Πλάτων');
+    },
+  },
+  {
+    name: 'a work that only goes by the title is taken when none of the author\'s lifetime is titled so: Frankenstein 1818; never by a translation\'s date',
+    fn() {
+      const novel = worksFromWikidata(JSON.parse(wikidata.frankensteinShort.answer), ['Frankenstein']).get('Frankenstein');
+      same([novel.wikidata, novel.date], ['Q150827', '1818'], 'not the empty item, nor a Czech printing of 2015');
+      equal(worksFromWikidata(JSON.parse(wikidata.oedipus.answer), ['Oedipus Rex']).size, 0, 'not the translation of 1883');
+      const row = (id, named, time) => ({ work: { value: `http://www.wikidata.org/entity/${id}` }, title: { value: 'Capital' }, named: { value: named },
+        time: { value: time }, precision: { value: '9' }, died: { value: '1883-03-14T00:00:00Z' } });
+      const label = 'http://www.w3.org/2000/01/rdf-schema#label';
+      const other = 'http://www.w3.org/2004/02/skos/core#altLabel';
+      const read = rows => worksFromWikidata({ results: { bindings: rows } }, ['Capital']).get('Capital');
+      equal(read([row('Q900', label, '1867-01-01T00:00:00Z'), row('Q5', other, '1859-01-01T00:00:00Z')]).wikidata, 'Q900', 'its own title counts first');
+      equal(read([row('Q5', other, '1867-01-01T00:00:00Z')]).wikidata, 'Q5');
+      equal(read([row('Q5', other, '1867-01-01T00:00:00Z'), row('Q5', label, '1867-01-01T00:00:00Z')]).wikidata, 'Q5', 'one item by both names is one work');
+    },
+  },
+  {
+    name: 'a century or decade is posthumous only when all of it follows the death: Church Dogmatics, "20th century", by Barth, who died in 1968',
+    fn() {
+      const read = (time, precision, died) => worksFromWikidata({ results: { bindings: [{ work: { value: 'http://www.wikidata.org/entity/Q1' }, title: { value: 'A' },
+        time: { value: time }, precision: { value: precision }, died: { value: died } }] } }, ['A']).get('A').posthumous;
+      const barth = '1968-12-10T00:00:00Z';
+      same([read('2000-01-01T00:00:00Z', '7', barth), read('2001-01-01T00:00:00Z', '7', barth), read('2000-01-01T00:00:00Z', '9', barth)], [false, true, true]);
+      same([read('1960-01-01T00:00:00Z', '8', barth), read('1970-01-01T00:00:00Z', '8', barth)], [false, true]);
+      const sophocles = '-0405-01-01T00:00:00Z';
+      same([read('-0401-01-01T00:00:00Z', '8', sophocles), read('-0399-01-01T00:00:00Z', '8', sophocles), read('-0400-01-01T00:00:00Z', '7', sophocles)], [false, true, true]);
+    },
+  },
   {
     name: 'a Wikidata date is written as a person types one, so the date parser reads it',
     fn() {

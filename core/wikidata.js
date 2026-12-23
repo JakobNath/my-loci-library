@@ -11,7 +11,7 @@
 import { normalizeForSearch } from './search.js';
 
 
-// A title as Wikidata's English label may give it: as it stands, without a leading
+// A title as Wikidata's label may give it: as it stands, without a leading
 // article, and with or without "On" before "the" (Luther's "On the Bondage of the
 // Will" is often printed "The Bondage of the Will").
 function labelsFor(title) {
@@ -22,7 +22,12 @@ function labelsFor(title) {
   return [...new Set([clean, bare, bare.charAt(0).toUpperCase() + bare.slice(1), withOn, withoutOn])].filter(Boolean);
 }
 
-const literal = text => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"@en`;
+// Wikidata is moving names that are alike in many languages from their English label to one for
+// every language ("mul"): in December 2026 Jane Austen had only that one. So both are asked.
+const literals = text => {
+  const quoted = `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  return `${quoted}@en ${quoted}@mul`;
+};
 
 /**
  * The query for one book: every work title, by its author, at once (Wikidata
@@ -44,13 +49,18 @@ export function worksQuery(titles, author, prefixes = '', authorIds = []) {
   const labels = [...new Set(titles.flatMap(labelsFor))];
   if (!(surnames.length || ids.length) || !labels.length) return '';
   const byName = [...surnames.map(surname => `CONTAINS(LCASE(?authorName), ${JSON.stringify(surname)})`), ...ids.map(id => `?author = wd:${id}`)].join(' || ');
+  // ?named tells a work's own title from another it goes by, which counts for less (theWorkMeant).
+  // An author's English name comes before the one for every language, which for Plato is in Greek.
   // ?kind tells a first publication (P577) from when the work was written (P571), which the working-date rule treats apart.
   return `${prefixes}
-SELECT ?title ?work ?authorName ?kind ?time ?precision ?original ?languageCode ?anyTitle ?other ?died WHERE {
-  VALUES ?title { ${labels.map(literal).join(' ')} }
-  ?work rdfs:label ?title ; wdt:P50 ?author .
-  ?author rdfs:label ?authorName .
-  FILTER(LANG(?authorName) = "en" && (${byName}))
+SELECT ?title ?work ?authorName ?named ?kind ?time ?precision ?original ?languageCode ?anyTitle ?other ?died WHERE {
+  VALUES ?title { ${labels.map(literals).join(' ')} }
+  VALUES ?named { rdfs:label skos:altLabel }
+  ?work ?named ?title ; wdt:P50 ?author .
+  OPTIONAL { ?author rdfs:label ?englishName . FILTER(LANG(?englishName) = "en") }
+  OPTIONAL { ?author rdfs:label ?sharedName . FILTER(LANG(?sharedName) = "mul") }
+  BIND(COALESCE(?englishName, ?sharedName) AS ?authorName)
+  FILTER(${byName})
   FILTER NOT EXISTS { ?work wdt:P629 ?editionOf }
   OPTIONAL {
     VALUES (?kind ?valueOf) { (p:P571 psv:P571) (p:P577 psv:P577) }
@@ -73,6 +83,17 @@ SELECT ?title ?work ?authorName ?kind ?time ?precision ?original ?languageCode ?
 function yearOf(time) {
   const [, sign, digits] = String(time).match(/^([+-]?)(\d+)-/) || ['', '', '0'];
   return (sign === '-' ? -1 : 1) * Number(digits);
+}
+
+// The first year a date can mean. Wikidata gives a century or a decade as one year in it ("20th
+// century" as 2000), which must not make a work of the author's lifetime look posthumous.
+function firstYearOf({ time, precision }) {
+  const year = yearOf(time);
+  const span = precision === 7 ? 100 : precision === 8 ? 10 : 1;
+  if (span === 1) return year;
+  // Centuries run from 1901 to 2000 and from 400 to 301 BC; decades from 1840 to 1849 and from 369 to 360 BC.
+  if (span === 100) return year < 0 ? -Math.ceil(-year / 100) * 100 : (Math.ceil(year / 100) - 1) * 100 + 1;
+  return year < 0 ? -(Math.floor(-year / 10) * 10 + 9) : Math.floor(year / 10) * 10;
 }
 
 const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
@@ -154,10 +175,39 @@ function clearlyTheWork(dated) {
 function workingDate(work) {
   const dates = work.dates.map(date => ({ ...date, year: yearOf(date.time) }));
   const earliest = list => [...list].sort((a, b) => a.year - b.year)[0];
-  const inLifetime = date => work.died === null || date.year <= work.died;
+  const inLifetime = date => work.died === null || firstYearOf(date) <= work.died;
   return earliest(dates.filter(date => date.kind === 'published' && inLifetime(date)))
     || earliest(dates.filter(date => date.kind !== 'published'))
     || earliest(dates);
+}
+
+// Whether the date the working-date rule picks is after the author died.
+function isPosthumous(work) {
+  const chosen = workingDate(work);
+  return Boolean(chosen && work.died !== null && firstYearOf(chosen) > work.died);
+}
+
+/**
+ * Of the works one title found, the one meant, else null. First, a work with
+ * that title as its own and a date from the author's lifetime. Without one, a
+ * work so dated that also goes by the title, when it clearly stands out from
+ * those titled so: the novel Frankenstein is titled "Frankenstein; or, The
+ * Modern Prometheus", while an empty item and two Czech printings are titled
+ * "Frankenstein". Last, what has the title as its own: a posthumous date, or
+ * none. A posthumous date never counts for a work only also called so, since
+ * translations are (an "Oedipus Rex" of 1883).
+ */
+function theWorkMeant(works) {
+  const only = list => (list.length > 1 ? clearlyTheWork(list) : list[0] || null);
+  const titled = works.filter(work => work.titled);
+  const inLifetime = works.filter(work => work.dates.length && !isPosthumous(work));
+  const own = inLifetime.filter(work => work.titled);
+  if (own.length) return only(own);
+  const alsoCalled = inLifetime.filter(work => !work.titled);
+  const standsOut = alsoCalled.length ? only([...titled, ...alsoCalled]) : null;
+  if (standsOut) return standsOut;
+  const dated = titled.filter(work => work.dates.length);
+  return dated.length ? only(dated) : titled.length === 1 ? titled[0] : null;
 }
 
 /**
@@ -167,7 +217,7 @@ function workingDate(work) {
  * names them (those whose names matched the query). posthumous: the date is
  * after the author died (the 1844 Manuscripts, first printed 1932). A title
  * matching more than one dated work is left out, since Wikidata cannot tell
- * which is meant, unless one clearly stands out (clearlyTheWork).
+ * which is meant, unless one clearly stands out (theWorkMeant).
  * @param {object} answer the query's JSON answer
  * @param {string[]} titles the titles asked (as in worksQuery)
  * dateKind: 'published', 'written', or '' when Wikidata did not say.
@@ -179,7 +229,8 @@ export function worksFromWikidata(answer, titles) {
     const label = row.title.value;
     const id = row.work.value.split('/').pop();
     const works = byLabel.get(label) || new Map();
-    const work = works.get(id) || { wikidata: id, dates: [], titles: new Map(), languageCodes: new Set(), otherTitles: new Set(), authors: new Set(), died: null };
+    const work = works.get(id) || { wikidata: id, titled: false, dates: [], titles: new Map(), languageCodes: new Set(), otherTitles: new Set(), authors: new Set(), died: null };
+    if (!row.named || row.named.value.endsWith('#label')) work.titled = true;
     if (row.authorName) work.authors.add(row.authorName.value);
     if (row.time) {
       const kind = !row.kind ? '' : row.kind.value.endsWith('P577') ? 'published' : 'written';
@@ -198,16 +249,19 @@ export function worksFromWikidata(answer, titles) {
   }
   const found = new Map();
   for (const title of titles) {
-    const candidates = labelsFor(title).flatMap(label => [...(byLabel.get(label) || new Map()).values()]);
-    const dated = candidates.filter(work => work.dates.length);
-    const work = dated.length === 1 ? dated[0] : dated.length > 1 ? clearlyTheWork(dated) : candidates.length === 1 ? candidates[0] : null;
+    // One item may answer to several forms of the title ("Aeneid" its own, "The Aeneid" another): it counts once.
+    const candidates = new Map();
+    for (const work of labelsFor(title).flatMap(label => [...(byLabel.get(label) || new Map()).values()])) {
+      if (work.titled || !candidates.has(work.wikidata)) candidates.set(work.wikidata, work);
+    }
+    const work = theWorkMeant([...candidates.values()]);
     if (!work) continue;
     const chosen = workingDate(work);
     found.set(title, {
       wikidata: work.wikidata,
       date: chosen ? wikidataDateText(chosen.time, chosen.precision) : '',
       dateKind: chosen ? chosen.kind : '',
-      posthumous: Boolean(chosen && work.died !== null && chosen.year > work.died),
+      posthumous: isPosthumous(work),
       originalTitle: work.originalTitle && work.originalTitle !== title ? work.originalTitle : '',
       originalLanguage: work.originalLanguage,
       otherTitles: [...work.otherTitles].filter(other => other !== title).slice(0, 5),

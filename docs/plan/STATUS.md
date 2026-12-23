@@ -2,13 +2,14 @@
 
 Where the project stands and what comes next, on one screen. Read it first in every working session and keep it current. `PLAN.md` is the design; this file only says where things are. The history up to 16 November 2026 (every release, finished tasks, older decisions to look over) is in `archive/STATUS_to_2026-11-16.md`; since then, in git history and `docs/decisions/`.
 
-Last brought up to date on 23 December 2026 (still 1.27.3).
+Last brought up to date on 23 December 2026 (after 1.27.4).
 
 ## Where things stand
 
-- App **1.27.3**, data format 7. Tests: 418 with `node --test` at the root, the laptop tools' included (416 pass, and 2 to-do tests for the shelf planner's known faults), 322 on the self-test page.
-- 23 December: nothing was built since 17 November; the app was in use. All tests pass. The backup of 22 December was interrupted (cause unknown) and the last good one was from 19 December; run by hand on 23 December, it finished, and the catalog's records on the laptop, on GitHub and in the Drive copy match.
-- 23 December: Wikidata's new address is open but far too slow for the app's query, so Loci stays on the old one; and Wikidata lookups now miss books by some authors ("Next tasks", 1 and 4).
+- App **1.27.4**, data format 7. Tests: 421 with `node --test` at the root, the laptop tools' included (419 pass, and 2 to-do tests for the shelf planner's known faults), 325 on the self-test page.
+- 1.27.4 (23 December): Wikidata lookups find books again by authors whose English label Wikidata has dropped (Jane Austen, Luther), works by the other titles they go by (Frankenstein, Capital, Moby Dick), and no longer mark a date known only to a century or decade as posthumous too readily (decision "Wikidata's labels for every language, other titles, and rough dates", `docs/decisions/book-data.md`).
+- 23 December: nothing was built between 17 November and 1.27.4; the app was in use. The backup of 22 December was interrupted (cause unknown) and the last good one was from 19 December; run by hand on 23 December, it finished, and the catalog's records on the laptop, on GitHub and in the Drive copy match.
+- 23 December: Wikidata's new address is open but far too slow for the app's query, so Loci stays on the old one ("Next tasks", 3).
 - 17 November, after 1.27.3: the laptop tools moved into this repository's `tools/` folder, with their history, and use the app's own `core/` and `sets/`; `update-core` and the copies are gone (decision "The tools moved into the app's repository", `docs/decisions/laptop-tools.md`). No release: nothing the phones load changed.
 - 1.27.3 (17 November): Wikidata's original title is the one in the work's own language. A work with titles in many languages (Frankenstein, the City of God, Werther) had been offered whichever came last, such as "Frankenşteyn" (decision "Wikidata's original title in the work's own language", `docs/decisions/book-data.md`). Answers are also smaller and quicker.
 - The feature freeze was lifted on 17 November 2026 (`PROJECT.md`). The daily backup now runs on battery too.
@@ -30,8 +31,7 @@ Last brought up to date on 23 December 2026 (still 1.27.3).
 
 ## Next tasks for a working session
 
-1. **Wikidata misses authors with no English label** (found 23 December 2026). Wikidata is moving names into a label for all languages (`mul`); Jane Austen and Martin Luther now have only that one, and `worksQuery` in `core/wikidata.js` accepts only `en`, so nothing is offered for their books. Accepting `mul` as well, tried live, gives Pride and Prejudice 1813 and On the Bondage of the Will 1525 again. Prefer the `en` name where there is one: Plato's `mul` name is in Greek. Check whether titles and `tools/loci-enrich` need the same. Separately, "Frankenstein" now finds an undated item (Q139815554), since the novel (Q150827) is labelled "Frankenstein; or, The Modern Prometheus". Needs recorded answers, tests and a release.
-2. **Whatever the testing turns up**: fix what Jakob and his wife report, a few problems per release, and re-run the live lookup check after any change to lookups (the workspace's `handoffs/2026-11-14-first-real-book.md` says how). The handoff's own list of lookup problems is done (1.27.2).
-3. **Delete the old tools folder** (ready: backups have run from `tools/` since 24 November 2026; Jakob's yes first): the laptop folder `my-loci-library-tools` and its line in the workspace's `.gitignore`. The laptop has run the tools from `tools/` since 17 November 2026, and the old repository is archived on GitHub with a note pointing here.
-4. **January 2027**: time Wikidata's new query address again, and make the query quicker there if it is still slow (`SOURCES.md`). The old address may slow from February 2027 and is to close around the end of June 2027.
-5. **The admin page rebuild**, when Jakob wants it. It takes in the shelf planner's two faults (it records a newly worked-out plan, not the printed one; its place field needs a "›" that cannot be typed) and a progress display (the workspace's `handoffs/2026-11-13-audit.md`).
+1. **Whatever the testing turns up**: fix what Jakob and his wife report, a few problems per release, and re-run the live lookup check after any change to lookups (the workspace's `handoffs/2026-11-14-first-real-book.md` says how). The handoff's own list of lookup problems is done (1.27.2).
+2. **Delete the old tools folder** (ready: backups have run from `tools/` since 24 November 2026; Jakob's yes first): the laptop folder `my-loci-library-tools` and its line in the workspace's `.gitignore`. The laptop has run the tools from `tools/` since 17 November 2026, and the old repository is archived on GitHub with a note pointing here.
+3. **January 2027**: time Wikidata's new query address again, and make the query quicker there if it is still slow (`SOURCES.md`). The old address may slow from February 2027 and is to close around the end of June 2027.
+4. **The admin page rebuild**, when Jakob wants it. It takes in the shelf planner's two faults (it records a newly worked-out plan, not the printed one; its place field needs a "›" that cannot be typed) and a progress display (the workspace's `handoffs/2026-11-13-audit.md`).
