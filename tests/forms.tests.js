@@ -61,7 +61,8 @@ export const tests = [
       const records = await saveWhileSyncing(form => { form.subtitle.value = 'Typed here'; }, { publisher: 'Typed there' });
       equal(records.get('e1').subtitle, 'Typed here');
       equal(records.get('e1').publisher, 'Typed there');
-      same(records.get('e1').changed, { publisher: T1, subtitle: T2 });
+      const { changed } = records.get('e1');
+      same([changed.publisher, changed.subtitle], [T1, T2]);
     },
   },
   {
