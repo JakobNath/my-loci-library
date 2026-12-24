@@ -223,7 +223,7 @@ button.menu-row:first-child { border-top: 0; }
 
 /* The book page's Pictures section (ui/book-photos.js). */
 .picture-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) 0; }
-.picture-buttons { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--space-4)); /* the words line up with the line above */ }
+.picture-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* Adding a collection: one card per work (ui/add-works.js); an unanswered card is outlined after Next */
 .work-card .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
