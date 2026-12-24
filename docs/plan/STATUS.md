@@ -7,6 +7,7 @@ Last brought up to date on 24 December 2026 (after 1.34.0).
 ## Where things stand
 
 - App **1.34.1**, data format 8. Tests: 520 with `node --test` at the root, the laptop tools' included (all pass but 2 to-do tests for the shelf planner's known faults), 420 on the self-test page.
+- 24 December, evening: the five lost photos (*A Treatise of Human Nature*, *John Stuart Mill*) reached GitHub, and Jakob saved the 19 corrections of the catalog.
 - 1.34.1: the Pictures buttons on the book page have their outlines again (his wife missed them).
 - 1.34.0 (24 December): sharp covers in the Library, authors renamed and merged in Settings, and a calmer look (decisions of 24 December in `photos-and-scanning.md` and `screens.md`).
 - 1.33.0 (24 December): the second round of the bug hunt (a late answer drew over another screen, a sync threw the Library back to its top, two open copies overwrote each other, a book added to a shelf could stand before others), and how the app feels: the way back by name and place, movement, Save in reach, Undo, Cancel on a lookup.
@@ -31,8 +32,7 @@ Last brought up to date on 24 December 2026 (after 1.34.0).
 
 ## Waiting on Jakob
 
-- [ ] **After 1.34.0, first of all**: on both phones, open the app and tap "New version · Reload"; Settings › Advanced then says 1.34.1. The phone that took the photos of *A Treatise of Human Nature* (four contents pages) and *John Stuart Mill* (the spine) then sends them by itself. They exist only on that phone: do not clear it or connect it anew before they show on the other phone.
-- [ ] **The catalog's corrections**, once both phones run 1.34.0: in the workspace folder, `node handoffs/catalog-corrections.mjs --save` puts 19 records right (approved 24 December; without `--save` it only shows them).
+- [ ] **After 1.34.1**: on both phones, open the app and tap "New version · Reload"; Settings › Advanced then says 1.34.1. Then use the app for a while and note what is wrong or unclear.
 - [ ] **After 1.31.0**: Then open any anthology saved with blank contents since 1.28.0, tap Edit, tick "This book holds several works" and Save: the tick was not remembered until now.
 - [ ] **After 1.30.0**: give the 86 works with no author theirs, once per book: open the book, "Edit the works" under its contents, type the name in "One author for every work without one", Save. The books: *Candide* (6 works), *The Plague…* (5), *Sanditon* (27), *The Divine Comedy* (3), *Agnes Grey & The Tenant* (2), and two volumes of Leo Tolstoy (26 and 17). While in *Sanditon*, its pieces dated 1922, 1925 and 1933 carry their first printing; Jane Austen died in 1817, so the date wanted is when each was written.
 - [ ] **After 1.29.0**: the two living rooms are one since 23 December; one shelf (8 books) still has its case and shelf swapped. Library › Shelves › "Apartment › Living room › Top › R-Couch" › "Rename or move this shelf": Room "Living room", Case "R-Couch", Shelf "Top", Save.
