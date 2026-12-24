@@ -15,7 +15,7 @@
 // questions' own drawing is in ui/add-questions.js and ui/add-edition.js.
 
 import { escapeHtml } from '../core/html.js';
-import { isbn13, isBookBarcode, recordsFromForm, anotherCopy, volumesFromLines, nextVolumeLabel, withSetFacts } from '../core/entry.js';
+import { isbn13, isbnInText, hasValidCheckDigit, heightFromCm, isBookBarcode, recordsFromForm, anotherCopy, volumesFromLines, nextVolumeLabel, withSetFacts } from '../core/entry.js';
 import { editionsWithIsbn, suggestWorks, sameWikidataWorks } from '../core/matching.js';
 import { emptyFound, suggestOriginalDates } from '../core/lookup.js';
 import { mergeFound, withLibraryContents, withLibraryAuthors, isYearTooEarly, categoriesFromSubjects, startingBookLanguages, bookLanguageChoices, loebStyleTitle } from '../core/book-data.js';
@@ -38,7 +38,7 @@ import { toggleHelp } from './field-help.js';
 import { workDateQuestion, workDetailsQuestion, contentsQuestion, searchTitle, searchableTitle } from '../core/date-search.js';
 import { dateRuleHtml, searchLinkHtml, refreshSearchLink, revisedHtml, useVersionChip, dateNoteHtml, showDateNote } from './date-help.js';
 import { mustMissing, checkRows, cardAnswered } from '../core/add-check.js';
-import { cardsFromLines, contentsFromCards, workDetailsFromCards, fillUndatedCards, fillAuthorlessCards, answerRestUnknown, worksStepHtml, readCards, cardAction, redrawCard, showCount, showCardPreview } from './add-works.js';
+import { cardsFromLines, contentsFromCards, linesFromCards, workDetailsFromCards, fillUndatedCards, fillAuthorlessCards, answerRestUnknown, worksStepHtml, readCards, cardAction, redrawCard, showCount, showCardPreview } from './add-works.js';
 import { checkStepHtml, nudgeHtml } from './add-check.js';
 import { attr, fieldHtml, choiceHtml, isEnglish, languageStepHtml, subjectsStepHtml, translationStepHtml, workTranslatorsStepHtml, copyStepHtml, readQuestions, translatorsReadAs } from './add-questions.js';
 import { editionStepHtml, readEditionStep, editionStepProblems } from './add-edition.js';
@@ -152,14 +152,20 @@ export function render(container, state, actions) {
   }
 
   async function findBook(text) {
-    const isbn = isbn13(text);
+    const isbn = isbnInText(text) || isbn13(text);
+    // Ten or thirteen digits with a slip in them are no title to search for, and an
+    // ISBN-10 made into thirteen digits would get a new last digit, hiding the slip.
+    if (isbn && /^[\d\sX-]+$/i.test(text.trim()) && !hasValidCheckDigit(text)) {
+      actions.showNote(`"${text.trim()}" is not an ISBN: its last digit does not fit. Check it against the book.`);
+      return;
+    }
     if (isbn && isBookBarcode(isbn)) return lookUpIsbn(isbn);
     if (!text.trim()) return;
     showMessage('Searching Open Library…');
     try {
       const candidates = await searchOpenLibrary(text);
       const listHtml = candidates.map((candidate, i) => choiceHtml('pick', candidate.title, [candidate.authors.slice(0, 2).join(', '), [candidate.publisher, candidate.year].filter(Boolean).join(', ')].filter(Boolean).join(' · '), String(i))).join('');
-      stepArea.innerHTML = `<h2 class="step-title">Which book?</h2><p class="step-hint">Matches on Open Library for "${escapeHtml(text)}".</p>
+      stepArea.innerHTML = `<h2 class="step-title">Which book?</h2><p class="step-hint">${escapeHtml(`${candidates.length ? 'Matches' : 'Nothing found'} on Open Library for "${text}".`)}</p>
         <div class="choices">${listHtml}${choiceHtml('pick', 'None of these', 'Enter it by hand', 'none')}</div>${backHtml()}`;
       stepArea.onclick = event => {
         const button = event.target.closest('[data-action]');
@@ -179,7 +185,6 @@ export function render(container, state, actions) {
   async function lookUpIsbn(isbn) {
     if (scanner) scanner.pause();
     lastIsbn = isbn;
-    find.value = '';
     // An ISBN a whole known set shares (Great Books) names no one edition: the volumes held are shown in "Which volume?" instead.
     const sharedBySet = knownSets.some(set => set.isbns.includes(isbn));
     let duplicates = sharedBySet ? [] : editionsWithIsbn(isbn, state.library.entries);
@@ -253,6 +258,7 @@ export function render(container, state, actions) {
   // ---------- the steps ----------
 
   function startBook(found, workLookup, problem = '') {
+    if (hasLeft) return; // the lookup answered after the person had gone to another screen
     const looked = { ...emptyFound(''), ...found };
     // A volume of the set being added takes the set's shared facts, and the
     // previous volume's language, category and tags are offered again.
@@ -294,6 +300,7 @@ export function render(container, state, actions) {
       // Must fields (core/add-check.js): those answered "Don't know", the step whose Next found one empty,
       // and whether a step was opened from "Check before saving", so its Next goes back there.
       unknown: new Set(), nudged: '', returnTo: false,
+      seen: new Set(), shownSteps: [], // the steps opened so far, and the list of steps as last drawn (nextStep)
     };
     // Leaving the screen now would lose the answers and photos, so main.js asks first.
     actions.setDraft(`"${full.title || 'The book being added'}" is not saved yet.`);
@@ -336,6 +343,7 @@ export function render(container, state, actions) {
     });
     book.contentsOffered = true;
     book.contents = null;
+    book.workId = null;
     // Each work's translator, when the list names one, is on its line, to be corrected like the rest.
     book.contentsText = set.checked ? contentsLinesOf(volume)
       : volume.works.map(work => [work.author, work.title, work.translator ? `trans. ${work.translator}` : ''].filter(Boolean).join(' — ')).join('\n');
@@ -462,6 +470,7 @@ export function render(container, state, actions) {
 
   function goTo(step) {
     book.step = step;
+    book.seen.add(step);
     // What was typed by hand is shown in its boxes again, not as a book found.
     if (step === 'book' && book.byHand) book.fixing = true;
     book.nudged = '';
@@ -481,18 +490,42 @@ export function render(container, state, actions) {
       stepArea.scrollIntoView({ block: 'start' });
       return;
     }
-    if (book.returnTo && book.step !== 'check') { book.returnTo = false; goTo('check'); return; }
-    const list = steps();
-    const at = list.indexOf(book.step);
-    if (at === list.length - 1) saveBook();
-    else goTo(list[at + 1]);
+    if (book.step === 'check') { saveBook(); return; }
+    // A step opened from the check goes back there, by way of any step its answer has made
+    // necessary and no one has seen yet (the contents of a book now said to hold several works).
+    if (book.returnTo) {
+      const unseen = steps().find(step => step !== 'check' && !book.seen.has(step));
+      if (!unseen) book.returnTo = false;
+      goTo(unseen || 'check');
+      return;
+    }
+    goTo(nextStep(1));
   }
 
   function back() {
+    if (book.returnTo) {
+      if (book.step === 'contents') book.contentsLeft = book.contents === null;
+      book.returnTo = false;
+      goTo('check');
+      return;
+    }
+    const step = nextStep(-1);
+    if (step) { goTo(step); return; }
+    // Back from the first step gives the book up: asked first once anything was answered.
+    const isBegun = book.seen.size > 1 || (book.byHand && book.found.title);
+    if (isBegun && !confirm(`"${book.found.title || 'The book being added'}" is not saved yet.\n\nLeave it without saving?`)) { drawStep(); return; }
+    finishBook();
+  }
+
+  // The step after this one (1) or before it (-1); undefined past either end. An answer can take
+  // the step itself off the list (an emptied Editors box): its neighbor is then the nearest step
+  // still needed, in the order the steps had when it was drawn.
+  function nextStep(direction) {
     const list = steps();
-    const at = list.indexOf(book.step);
-    if (at <= 0) finishBook();
-    else goTo(list[at - 1]);
+    if (list.includes(book.step)) return list[list.indexOf(book.step) + direction];
+    const shown = book.shownSteps;
+    const rest = direction > 0 ? shown.slice(shown.indexOf(book.step) + 1) : shown.slice(0, shown.indexOf(book.step)).reverse();
+    return rest.find(step => list.includes(step));
   }
 
   function progressHtml() {
@@ -514,11 +547,12 @@ export function render(container, state, actions) {
   }
 
   function drawStep() {
+    book.shownSteps = steps();
     const draw = {
       book: bookStep, volume: () => (book.knownSet ? knownVolumeStep() : volumeStepHtml(book, setInfo)), edition: () => editionStepHtml(book), contents: contentsStep, work: workStep, date: dateStep,
       language: () => languageStepHtml(book, isAwaitingContents()), subjects: () => subjectsStepHtml(book, subjectChoices(), categoriesFromSubjects(book.found.subjects || []), isAwaitingContents()),
-      translation: () => translationStepHtml({ ...book, bookLanguages: shownBookLanguages() }, isTranslated(), bookLanguageChoices(originalLanguage())), translators: () => workTranslatorsStepHtml(book), cover: coverStep, spine: spineStep, binding: bindingStep, where: whereStep, copy: () => copyStepHtml(book),
-      works: () => { askAboutCards(); return worksStepHtml(book, worksAbout()); }, check: () => checkStepHtml(checkRows(book, { ...about(), linkedDating: linkedDating() }), book.found.title),
+      translation: () => translationStepHtml({ ...book, bookLanguages: shownBookLanguages() }, isTranslated(), bookLanguageChoices(originalLanguage())), translators: () => workTranslatorsStepHtml(book, linesFromCards(book.cards)), cover: coverStep, spine: spineStep, binding: bindingStep, where: whereStep, copy: () => copyStepHtml(book),
+      works: () => { askAboutCards(); return worksStepHtml(book, worksAbout()); }, check: () => checkStepHtml(checkRows(book, { ...about(), linkedDating: linkedDating(), linkedWork: linkedWork() }), book.found.title),
     }[book.step];
     // A must field left empty on Next: named at the top, with "Don't know" (the cards mark their own).
     const missing = book.nudged === book.step && book.step !== 'works' ? mustMissing(book, book.step, about()) : [];
@@ -565,7 +599,7 @@ export function render(container, state, actions) {
       // A book no record lists the works of can say here that it holds several, so the contents step follows.
       const severalHtml = book.contentsOffered ? ''
         : `<label class="toggle"><input type="checkbox" name="several"${book.severalChosen ? ' checked' : ''}> This book holds several works (an anthology)</label>`;
-      const title = found.source ? 'Fix the details' : book.byHand ? 'Enter the book by hand' : 'Not found online';
+      const title = found.source ? 'Fix the details' : book.byHand ? 'Enter the book by hand' : book.problem ? 'Could not be looked up' : 'Not found online';
       const hint = found.source ? 'Correct anything that is wrong.'
         : book.byHand ? 'Type what is on the title page. The next steps ask for the rest, one question at a time.'
           : `${book.problem || 'Neither Open Library nor Google Books knows this book.'} Type what is on the title page.`;
@@ -731,9 +765,10 @@ export function render(container, state, actions) {
     refreshSearchLink(link, workDetailsQuestion(card.title, { ...book.found, authors: bookAuthors() }));
   }
 
-  // The date of a work already held that a single book was joined to ("Same work?"), for the check.
+  // The work already held that a single book was joined to ("Same work?"), and its date, for the check.
+  const linkedWork = () => (about().single && book.works.find(work => work.id === book.workId)) || null;
   function linkedDating() {
-    const linked = book.contents === null && book.works.find(work => work.id === book.workId);
+    const linked = linkedWork();
     const dating = linked && workingDating(linked);
     return dating ? dating.text : '';
   }
@@ -898,10 +933,12 @@ export function render(container, state, actions) {
   function spineStep() {
     const doneHtml = book.photos.spine ? `<div class="found"><img class="step-spine" src="${attr(book.photos.spine.preview)}" alt=""></div>` : '';
     const measured = book.photos.spine && book.photos.spine.height ? String(book.photos.spine.height / 10) : '';
+    const problem = heightFromCm(book.heightCm).problem;
+    const problemHtml = problem ? `<p class="step-hint is-missing">${escapeHtml(problem)}</p>` : '';
     const recordHint = book.found.height ? `A library record gives ${Math.round(book.found.height / 10)} cm.` : '';
     return `<h2 class="step-title">${escapeHtml(book.photos.spine ? 'Your spine photo' : 'Add a spine photo?')}</h2>
       <p class="step-hint">A spine photo shows on the book page and in the shelf view, so the book is easy to spot on the shelf.</p>${doneHtml}
-      <div class="form">${fieldHtml('Height in cm (measure later is fine)', 'heightCm', book.heightCm || measured, { type: 'number', hint: recordHint })}</div>
+      ${problemHtml}<div class="form">${fieldHtml('Height in cm (measure later is fine)', 'heightCm', book.heightCm || measured, { type: 'number', hint: recordHint })}</div>
       <div class="choices">${photoButtonsHtml('spine', book.photos.spine ? 'Take it again' : 'Take a photo of the spine')}
         ${choiceHtml('next', book.photos.spine ? 'Use this photo' : 'Skip the photo')}</div>${backHtml()}`;
   }
@@ -934,12 +971,14 @@ export function render(container, state, actions) {
     if (book.step === 'book' && book.fixing) {
       for (const name of ['title', 'subtitle']) found[name] = (value(name) || '').trim();
       const several = stepArea.querySelector('[name="several"]');
-      if (several) book.severalChosen = several.checked;
+      if (several) setSeveral(several.checked);
       found.authors = (value('authors') || '').split(';').map(name => name.trim()).filter(Boolean);
       book.editors = (value('editors') || '').trim();
       book.translator = (value('translator') || '').trim();
       if (typedNames(book.translator).length) book.hasTranslator = true;
       book.works = suggestWorks(found.title, found.authors, state.library);
+      // Said to be the same work as one held, before the title or author was corrected to another's.
+      if (!book.works.some(work => work.id === book.workId)) book.workId = null;
     }
     if (book.step === 'edition') {
       readEditionStep(book, stepArea);
@@ -956,7 +995,9 @@ export function render(container, state, actions) {
     const ticks = [...stepArea.querySelectorAll('[name="authorEdited"]')];
     if (book.step === 'contents' && ticks.length) moveAuthorsToEditors(ticks.filter(tick => tick.checked).map(tick => tick.value));
     if (book.step === 'date') {
-      book.dating = (value('dating') || '').trim();
+      const typed = (value('dating') || '').trim();
+      if (typed !== book.dating) book.datingNote = ''; // the note named the suggestion that was tapped
+      book.dating = typed;
       book.revised = (value('revised') || '').trim();
       book.version = (value('version') || '').trim();
     }
@@ -969,10 +1010,16 @@ export function render(container, state, actions) {
     }
     if (book.step === 'binding') Object.assign(book, readBindingChoices(stepArea));
     if (book.step === 'where') {
-      const typed = [...stepArea.querySelectorAll('[name="where"]')].map(input => input.value.trim()).filter(Boolean);
-      if (typed.length) book.location = typed;
+      book.location = [...stepArea.querySelectorAll('[name="where"]')].map(input => input.value.trim()).filter(Boolean);
     }
     readQuestions(book, stepArea);
+  }
+
+  // Whether the book holds several works, for one no record lists the works of. Taken back, it is
+  // one work again; the list and the cards already filled in are kept in case it is ticked once more.
+  function setSeveral(isSeveral) {
+    if (!isSeveral && book.severalChosen && !book.contentsOffered) Object.assign(book, { contents: null, contentsLeft: false });
+    book.severalChosen = isSeveral;
   }
 
   // "One author for every work without one": given to the cards; true when any took it.
@@ -983,10 +1030,14 @@ export function render(container, state, actions) {
   }
 
   function answer(action, value) {
+    // A single work's original title is asked once its language is given and is not English.
+    const askedTitle = Boolean(stepArea.querySelector('[name="originalTitle"]'));
     readFields();
     if (action === 'back') return back();
     if (action === 'fix') { book.fixing = true; return drawStep(); }
-    if (action === 'yes' || action === 'next') { book.fixing = false; if (action === 'yes') book.severalChosen = false; return next(); }
+    // A height that cannot be right (millimeters typed for centimeters) keeps the step open, its problem shown.
+    if (action === 'next' && book.step === 'spine' && heightFromCm(book.heightCm).problem) return drawStep();
+    if (action === 'yes' || action === 'next') { book.fixing = false; if (action === 'yes') setSeveral(false); return next(); }
     if (action === 'several') { book.fixing = false; book.severalChosen = true; return next(); }
     if (action === 'done') {
       if (book.step === 'book' && !book.found.title) return drawStep();
@@ -995,6 +1046,7 @@ export function render(container, state, actions) {
         book.editionProblems = editionStepProblems(book);
         if (book.editionProblems.length) return drawStep();
       }
+      if (book.step === 'language' && about().single && book.language && !isEnglish(book.language) && !askedTitle) return drawStep();
       if (book.step === 'date' && book.dating && !parseDating(book.dating).ok) return drawStep();
       // A final edition that cannot be read, or has no first date, keeps the step open with its problem shown.
       if (book.step === 'date' && revisionProblem(book.dating, book.revised)) return drawStep();
@@ -1110,10 +1162,12 @@ export function render(container, state, actions) {
       drawStep();
       return;
     }
+    readFields(); // a height typed beside the button is kept when the step is drawn again
     const { editPhoto } = await import('./photo-editor.js');
     const size = estimateSize({ ...book.found, images: [], height: null, thickness: null, series: null, set: null }, { binding: book.binding });
     const files = await editPhoto(file, kind, { heightHint: `~${Math.round(size.height.mm / 10)} cm · ${size.height.source}` });
     if (files) book.photos[kind] = { ...files, preview: URL.createObjectURL(files.thumb) };
+    if (files && kind === 'spine' && files.height) book.heightCm = String(files.height / 10);
     drawStep();
   }
 
@@ -1162,7 +1216,7 @@ export function render(container, state, actions) {
       publisher: found.publisher, place: found.place, year: found.year, firstPrinted: found.firstPrinted || '', editionStatement: found.editionStatement,
       series: found.series || '', seriesNumber: found.seriesNumber || '', set: found.set || '', volume: found.volume || '',
       isbn: found.isbn, otherIsbns: book.otherIsbnsText, pages: found.pages, languages, medium: 'physical', logosId: '',
-      contents: collection ? contentsFromCards(book.cards) : awaiting ? '' : book.contents, workId: isOneWork ? book.workId : null,
+      contents: collection ? contentsFromCards(book.cards) : awaiting ? '' : book.contents, contentsLines: collection ? linesFromCards(book.cards) : undefined, workId: isOneWork ? book.workId : null,
       version: isOneWork ? book.version : undefined,
       knownWorks: book.knownVolume && book.contents !== null ? { set: book.knownSet.set, works: book.knownVolume.works } : null,
       sameWorks: book.contents !== null ? book.sameWorks || null : null,
@@ -1332,8 +1386,7 @@ export function render(container, state, actions) {
     // Sizes from a record are stored as "catalog"; a height typed on the spine photo is "measured" and wins.
     const { height, thickness } = book.found;
     // The spine step's box starts with the photo's height, so what it holds at the end is the person's measure.
-    const typedCm = Number(String(book.heightCm || '').replace(',', '.'));
-    const measured = typedCm > 0 ? Math.round(typedCm * 10) : book.photos.spine && book.photos.spine.height;
+    const measured = heightFromCm(book.heightCm).mm || (book.photos.spine && book.photos.spine.height);
     const { lccn, oclc, lcc, ddc, openLibrary, hathiTrust } = book.found.identifiers;
     return {
       ...edition, images,

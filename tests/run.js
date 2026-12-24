@@ -22,6 +22,7 @@ const testFiles = [
   './adding.tests.js',
   './covers.tests.js',
   './storage.tests.js',
+  './forms.tests.js',
   './speed.tests.js',
 ];
 

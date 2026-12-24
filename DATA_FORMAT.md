@@ -424,7 +424,7 @@ Written by the laptop tool `loci-backup`, read by the app to show the last backu
 
 Each record carries, in `changed`, the moment each field was last edited. When two devices have both changed a record, the merge (`core/merge.js`) also looks at the version both started from: the one the device last synced, which Git still holds. Then:
 
-- A field changed on only one side keeps that change, stamped or not.
+- A field changed on only one side keeps that change, stamped or not. A field changed and then put back as it was (a book trashed and restored) counts as changed, by its stamp.
 - A field changed on both sides comes from whichever side changed it last (by its stamp in `changed`; equal stamps are settled by comparing the two values, so every device gets the same result).
 - Except these lists, which are merged item by item: `images` (an item is the same image when its `id` is), `valueHistory` (the same `date`), `contents` (the same `work`, or for a piece the same title), and the lists of plain text `tags`, `otherTitles`, `languages`, `subjects`, `otherIsbns`, `extras` and `otherNames`. An item removed on either side goes; an item added on either side stays; an item changed on both sides takes the later side's change. The later side's order comes first, the other side's new items after. Afterwards a book keeps one cover and one spine (the later side's, if both took a new one), with the cover first, a value history is put in date order, and a book with two or more works listed is no longer waiting for its contents (`contentsToCome` false).
 - Other lists (`authors`, `editors`, `contributors`, `datings`, `location`, `foundContents`) come whole from one side, since their order carries meaning.

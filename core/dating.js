@@ -123,6 +123,8 @@ function readTwoEras(text, endsInBc) {
 function readYears(text, isBc) {
   const match = text.match(/^(\d{1,4})(?:\s*[-/]\s*(\d{1,4}))?$/);
   if (!match) return null;
+  // "3/1945", "05-1944": a month and a year, not the years 3 to 1945.
+  if (match[2] && match[2].length === 4 && (Number(match[1]) <= 12 || match[1][0] === '0') && !isBc) return null;
   const first = Number(match[1]);
   let second = match[2] === undefined ? first : Number(match[2]);
   // "1530-59": the second year borrows the first year's leading digits. BC years
@@ -158,7 +160,12 @@ export function formatYearRange(earliest, latest, style = 'AD') {
   if (earliest === null) return 'before ' + formatYear(latest, style);
   if (latest === null) return 'after ' + formatYear(earliest, style);
   if (earliest === latest) return formatYear(earliest, style);
-  if (earliest < 0 && latest < 0) return `${-earliest}–${-latest} ${style === 'CE' ? 'BCE' : 'BC'}`;
+  if (earliest < 0 && latest < 0) {
+    // "479–55 BC" would read as 479 to 455, as "399–95 BC" does: such a span names the era twice.
+    const [from, to] = [String(-earliest), String(-latest)];
+    const shortened = to.length < from.length && Number(from.slice(0, from.length - to.length) + to) < -earliest;
+    return shortened ? `${formatYear(earliest, style)} – ${formatYear(latest, style)}` : `${from}–${to} ${style === 'CE' ? 'BCE' : 'BC'}`;
+  }
   if (earliest < 0) return `${formatYear(earliest, style)} – ${style === 'CE' ? '' : 'AD '}${latest}${style === 'CE' ? ' CE' : ''}`;
   return `${earliest}–${latest}`;
 }

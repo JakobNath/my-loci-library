@@ -20,7 +20,8 @@ const TIMEOUT = 8000; // milliseconds, as for the other lookups, so a slow answe
  * @returns {Promise<object|null>} the book's fields (core/lookup.js, "Found"), or null if HathiTrust has no record of it
  */
 export async function lookUpHathiTrust(isbn, fetchFn = fetch) {
-  const response = await fetchFn(`${API}/isbn/${isbn}.json`, { signal: AbortSignal.timeout(TIMEOUT) });
+  const response = await fetchFn(`${API}/isbn/${isbn}.json`, { signal: AbortSignal.timeout(TIMEOUT) })
+    .catch(() => { throw new Error('HathiTrust could not be reached.'); });
   if (response.status === 429 || response.status === 403) throw new Error('HathiTrust is busy; try again in a minute.');
   if (!response.ok) throw new Error(`HathiTrust answered ${response.status}.`);
   return fromHathiTrust(await response.text(), isbn);

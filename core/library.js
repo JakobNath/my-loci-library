@@ -5,7 +5,7 @@
 import { countPages } from './pages.js';
 import { sortYearOf } from './dating.js';
 import { anthologyRange } from './anthology.js';
-import { searchTextOf, piecesTextOf, normalizeForSearch } from './search.js';
+import { searchTextOf, piecesTextOf, normalizeForSearch, searchable, queryWords } from './search.js';
 import { bindingText } from './bindings.js';
 
 /**
@@ -43,7 +43,7 @@ export function buildLibrary(records, { searchText = true } = {}) {
   // Wishlist items get their own search text, kept beside the record.
   const wishes = wishlist.map(item => ({
     item,
-    searchText: normalizeForSearch([item.title, item.subtitle, ...item.authors, item.publisher, item.isbn, item.notes].filter(Boolean).join(' ')),
+    searchText: searchable([item.title, item.subtitle, ...item.authors, item.publisher, item.isbn, item.notes].filter(Boolean).join(' ')),
   }));
   return { entries, worksById, authorsById, editionsById, setsById, wishlist: wishes };
 }
@@ -65,14 +65,15 @@ export function entryOf(edition, copies, worksById, authorsById, withSearch = tr
     works,
     authors,
     authorLine: authorLineOf(works, authors, editors),
-    authorSort: authors.length ? sortNameOf(authors[0]) : editors[0] || '',
+    authorSort: authors.length ? sortNameOf(authors[0]) : editors.length ? sortNameOf({ name: editors[0] }) : '',
     sortYear: years.length ? Math.min(...years) : null,
     range,
     owned,
     isDigital: edition.medium === 'logos',
     added: copies.map(copy => copy.added).sort()[0] || '',
     value: copies.filter(copy => copy.status === 'owned').reduce((sum, copy) => sum + (copy.value || 0), 0),
-    location: (copies.find(copy => copy.location.length) || { location: [] }).location,
+    // Where the book stands: a copy we hold first, since one given away keeps the place it had.
+    location: (copies.find(copy => copy.status === 'owned' && copy.location.length) || copies.find(copy => copy.location.length) || { location: [] }).location,
     binding: copies.map(bindingText).find(Boolean) || '',
     categories: [...new Set(works.map(work => work.category).filter(Boolean))],
     tags: [...new Set(works.flatMap(work => work.tags))],
@@ -128,7 +129,7 @@ export function sortNameOf(author) {
 // a key worked out once per book. Comparing ready-made keys is several times
 // faster than comparing titles with the browser's language rules on every
 // step of the sort. Books with no value for the chosen field go last.
-const textKey = text => (text ? normalizeForSearch(text).replace(/\d+/g, digits => digits.padStart(6, '0')) : null);
+export const textKey = text => (text ? normalizeForSearch(text).replace(/\d+/g, digits => digits.padStart(6, '0')) : null);
 const titleKey = edition => textKey(edition.title.replace(/^(the|a|an) /i, ''));
 export const SORTS = {
   title: { label: 'Title', key: entry => titleKey(entry.edition) },
@@ -159,14 +160,15 @@ export function compareKeys(x, y, descending) {
 }
 
 /**
- * Entries in the order of a sort, ties broken by title. Never changes its input.
+ * Entries in the order of a sort, ties broken by title and then by volume
+ * ("Euripides" 2 before 10). Never changes its input.
  * @param {object[]} entries
  * @param {string} sort a key of SORTS
  */
 export function sortEntries(entries, sort) {
   const order = SORTS[sort] || SORTS.title;
-  const keyed = entries.map(entry => ({ entry, key: order.key(entry), title: SORTS.title.key(entry) }));
-  keyed.sort((a, b) => compareKeys(a.key, b.key, order.descending) || compareKeys(a.title, b.title, false));
+  const keyed = entries.map(entry => ({ entry, key: order.key(entry), title: SORTS.title.key(entry), volume: textKey(entry.edition.volume) }));
+  keyed.sort((a, b) => compareKeys(a.key, b.key, order.descending) || compareKeys(a.title, b.title, false) || compareKeys(a.volume, b.volume, false));
   return keyed.map(item => item.entry);
 }
 
@@ -211,6 +213,9 @@ export function shownTitle(edition) {
 /** Whether a location lies at or inside another (["Home", "Office"] is inside ["Home"]). */
 export const isInside = (location, outer) => outer.every((part, i) => location[i] === part);
 
+// Whether a copy counts under a status filter, so "owned, in the office" is one copy that is both.
+const copyMatches = (copy, status) => status === 'all' || (status === 'gone' ? copy.status !== 'owned' : copy.status === status);
+
 function matchesStatus(entry, status) {
   if (status === 'owned') return entry.owned;
   if (status === 'gone') return !entry.owned;
@@ -230,7 +235,7 @@ export function viewEntries(entries, view = {}, { anthologies = 'once' } = {}) {
   const { medium, sort, status, location, category, tag, needsDate, needsDetails } = { ...VIEW_DEFAULTS, ...view };
   const chosen = entries.filter(entry => (medium === 'all' || entry.edition.medium === medium)
     && matchesStatus(entry, status)
-    && (!location.length || entry.copies.some(copy => isInside(copy.location, location)))
+    && (!location.length || entry.copies.some(copy => copyMatches(copy, status) && isInside(copy.location, location)))
     && (!category || entry.categories.includes(category))
     && (!tag || entry.tags.includes(tag))
     && (!needsDate || entry.needsDate)
@@ -271,7 +276,7 @@ export function filterChoices(entries) {
  * @returns {object[]} matching entries, at most `limit`
  */
 export function searchEntries(library, query, limit = 50) {
-  const words = normalizeForSearch(query).split(' ').filter(Boolean);
+  const words = queryWords(query);
   if (!words.length) return [];
   const found = [];
   for (const entry of library.entries) {
@@ -292,7 +297,7 @@ export function searchEntries(library, query, limit = 50) {
  * @returns {{ entry: object, piece: object }[]} at most `limit`, in library order
  */
 export function searchPieces(library, query, limit = 50) {
-  const words = normalizeForSearch(query).split(' ').filter(Boolean);
+  const words = queryWords(query);
   const found = [];
   if (!words.length) return found;
   for (const entry of library.entries) {

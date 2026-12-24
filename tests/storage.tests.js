@@ -10,6 +10,24 @@ const NOW = '2026-11-10T12:00:00Z';
 
 export const tests = [
   {
+    name: 'photos saved at the same moment are all queued for sending, and one queued while others are sent stays queued',
+    async fn() {
+      const storage = await openStorage('loci-storage-pictures-test');
+      try {
+        const files = { thumb: new Blob(['small']), detail: new Blob(['large']), master: new Blob(['whole']) };
+        const ids = ['p1', 'p2', 'p3', 'p4', 'p5'];
+        await Promise.all(ids.map(id => storage.savePicture(id, files)));
+        equal([...(await storage.meta('imageOutbox'))].sort().join(' '), ids.join(' '));
+        equal(await (await storage.image('p3/master')).text(), 'whole');
+        await Promise.all([storage.clearImageOutbox(ids), storage.savePicture('p6', { thumb: files.thumb, detail: files.detail })]);
+        equal((await storage.meta('imageOutbox')).join(' '), 'p6');
+      } finally {
+        storage.close();
+        await deleteStorage('loci-storage-pictures-test');
+      }
+    },
+  },
+  {
     name: 'emptying the catalog removes records, pictures, unsent changes and settings',
     async fn() {
       const storage = await openStorage('loci-storage-clear-test');

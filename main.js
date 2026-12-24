@@ -8,6 +8,7 @@ import { readDeviceSettings, saveDeviceSettings } from './edges/device.js';
 import { buildLibrary, withSearchText } from './core/library.js';
 import { makeId } from './core/ids.js';
 import { withField } from './core/records.js';
+import { ontoCurrent } from './core/merge.js';
 import { escapeHtml } from './core/html.js';
 import { SHARED_DEFAULTS, withDefaults, isAnotherCatalog, readSetupLink } from './core/settings.js';
 import { iconHtml, LOGO_HTML } from './ui/icons.js';
@@ -114,6 +115,7 @@ function applyTheme() {
 
 /** Draw the current screen (or search results while the search box has text). */
 function render() {
+  isBeingTyped = false;
   stopScreen();
   stopScreen = () => {};
   applyTheme();
@@ -129,6 +131,13 @@ function render() {
   const stop = ROUTES[state.route.name](screen, state, actions);
   if (typeof stop === 'function') stopScreen = stop;
 }
+
+// Whether something was typed on this screen and not saved: a sync that
+// brings the other device's changes then leaves the screen as it is, since
+// drawing it again would empty the form (a wish, a set's details, a shelf's new name).
+let isBeingTyped = false;
+screen.addEventListener('input', event => { if (event.target.matches('input, textarea')) isBeingTyped = true; }, true);
+screen.addEventListener('submit', () => { isBeingTyped = false; }, true);
 
 // A note with a button ("New version · Reload") stays until its button is
 // pressed. A plain note shows for a few seconds, longer when it is long, and
@@ -197,8 +206,7 @@ const actions = {
     state.settings = { ...state.settings, ...changes };
     if (redraw) render();
     if (!storage) return;
-    await storage.saveMeta('settings', state.settings);
-    await storage.saveMeta('settingsUnsent', true);
+    await storage.saveSettings(state.settings);
     syncSoon();
   },
 
@@ -212,15 +220,25 @@ const actions = {
    * Save new or changed records here, and queue them for the next sync.
    * With `soon`, the library is rebuilt just after, so batch add is ready
    * for the next book at once (PLAN.md: within about 200 ms).
+   * A form gives the records it was `drawn` from, so what a sync brought
+   * while it was open is kept (ontoCurrent in core/merge.js).
    */
-  async saveRecords(records, { soon = false } = {}) {
+  async saveRecords(edited, { soon = false, drawn = [] } = {}) {
+    const records = ontoCurrent(edited, new Map(drawn.map(record => [record.id, record])), state.records);
+    // In memory first, before anything is waited for: a sync under way then sees that the record
+    // changed, merges what it brings with it, and leaves it on the list to send (sync-run.js).
+    const earlier = records.map(record => state.records.get(record.id));
+    for (const record of records) state.records.set(record.id, record);
     try {
       await storage.saveRecords(records, { toOutbox: true });
     } catch (error) {
+      records.forEach((record, i) => {
+        if (state.records.get(record.id) !== record) return;
+        if (earlier[i]) state.records.set(record.id, earlier[i]); else state.records.delete(record.id);
+      });
       showNote(error.message);
       return false;
     }
-    for (const record of records) state.records.set(record.id, record);
     const rebuild = () => { state.library = withSearchText(buildLibrary([...state.records.values()])); };
     if (soon) setTimeout(rebuild, 0);
     else rebuild();
@@ -231,10 +249,7 @@ const actions = {
   /** Keep the files of one image: thumbnail, detail image and (for our photos) master. */
   async saveImageFiles(id, files) {
     try {
-      await storage.saveImage(`${id}/thumb`, files.thumb);
-      await storage.saveImage(`${id}/detail`, files.detail);
-      if (files.master) await storage.saveImage(`${id}/master`, files.master);
-      await storage.saveMeta('imageOutbox', [...((await storage.meta('imageOutbox')) || []), id]);
+      await storage.savePicture(id, files);
     } catch (error) {
       showNote(error.message);
     }
@@ -325,6 +340,13 @@ const actions = {
     if (await actions.saveRecords([record])) render();
   },
 
+  /** Whether a screen may drop what is typed on it: asks when something would be lost, and forgets it when it may. */
+  mayDrop() {
+    if (!mayLeave()) return false;
+    draftNote = '';
+    return true;
+  },
+
   /** Say what would be lost by leaving this screen now ('' when nothing would). */
   setDraft(text) {
     draftNote = text;
@@ -363,7 +385,7 @@ async function syncConnection() {
 }
 
 // What the sync code in sync-run.js may use of the app.
-const lentToSync = () => ({ state, storage, render, showNote, showUnsent });
+const lentToSync = () => ({ state, storage, render: () => { if (!isBeingTyped) render(); }, showNote, showUnsent });
 
 /**
  * Before moving to another repository: check and ask (sync-run.js), then
@@ -517,6 +539,18 @@ search.addEventListener('input', () => {
   draftNote = '';
   state.query = search.value;
   render();
+});
+
+// Search results stand in place of a screen without changing the address, so
+// a tap on a link to that very screen (the book last opened, the Library tab)
+// changes nothing by itself: the search is closed and the screen drawn.
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || !state.query || link.getAttribute('href') !== (location.hash || '#/')) return;
+  state.query = '';
+  search.value = '';
+  render();
+  scrollTo(0, 0);
 });
 
 async function start() {

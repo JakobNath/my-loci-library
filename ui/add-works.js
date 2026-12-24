@@ -9,8 +9,8 @@
 // given to every work without one, and one date or the author's lifetime to
 // every work without a date.
 //
-// The cards are made from the contents step's lines and turned back into
-// lines for saving, so core/entry.js reads them as it reads any contents.
+// The cards are made from the contents step's lines, and saved as they stand
+// (linesFromCards); written as lines again, they fill that step's box.
 // ui/add.js puts the step after the language step and saves the book.
 
 import { escapeHtml } from '../core/html.js';
@@ -62,6 +62,15 @@ export function cardsFromLines(text, previous, { authors = [], listed = () => nu
 export function contentsFromCards(cards) {
   return cards.map(card => [card.author, card.title, card.date, card.translator ? `trans. ${card.translator}` : '']
     .map(part => String(part || '').trim()).filter(Boolean).join(' — ')).join('\n');
+}
+
+/**
+ * The cards as contents already read, for saving. Written as lines and read again, a card for
+ * Orwell's "1984" with no date would come back as a work called "George Orwell".
+ */
+export function linesFromCards(cards) {
+  const part = text => String(text || '').trim() || null;
+  return cards.map(card => ({ author: part(card.author), title: part(card.title), date: part(card.date), translator: part(card.translator) })).filter(line => line.title);
 }
 
 /** What each card says beyond its line, for core/entry.js (form.workDetails). */

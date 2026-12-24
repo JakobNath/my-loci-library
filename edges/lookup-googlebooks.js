@@ -12,7 +12,8 @@ const TIMEOUT = 8000; // milliseconds
 const withKey = (url, key) => (key ? `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}` : url);
 
 async function getJson(url, key, fetchFn) {
-  const response = await fetchFn(withKey(url, key), { signal: AbortSignal.timeout(TIMEOUT) });
+  const response = await fetchFn(withKey(url, key), { signal: AbortSignal.timeout(TIMEOUT) })
+    .catch(() => { throw new Error('Google Books could not be reached.'); });
   if (response.status === 429 || response.status === 403) {
     throw new Error(key ? 'Google Books refused this request; the key may have reached its daily limit.' : 'Google Books refused this request. A free key in Settings makes it reliable.');
   }

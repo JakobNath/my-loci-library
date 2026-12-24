@@ -178,9 +178,10 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
      * @param {{ known: Map<string, string>, local: Map<string, object>, outbox: Set<string>, onProgress?: (done: number, total: number) => void }} device
      *   known: path → fingerprint of each file this device holds; local: its records by ID;
      *   outbox: IDs changed here and not yet sent
-     * @returns {Promise<{ records: object[], known: Map<string, string>, commit: string, settings: object|null, backupStatus: object|null, unreadable: string[] }>}
+     * @returns {Promise<{ records: object[], known: Map<string, string>, commit: string, settings: object|null, backupStatus: object|null, unreadable: string[], paths: Set<string> }>}
      *   settings, backupStatus: settings.json and backup-status.json, when they changed
      *   records: new or changed records to save (already merged with local changes)
+     *   paths: every file in the repository, pictures included
      *   unreadable: paths of files that could not be read and were skipped; their
      *   fingerprints are not kept, so each sync tries them again until they are mended
      */
@@ -220,8 +221,12 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
         // last synced, so a list changed on both sides keeps both sides' items.
         records.push(mergeRecords(mine, record, await lastSynced(path, known.get(path))));
       }
-      // A first download also keeps every catalog record that needed no download.
-      records.push(...fromCatalog);
+      // A first download also keeps every catalog record that needed no download. One already changed
+      // here (an earlier first download was cut short, and a book edited since) is merged, not replaced.
+      for (const record of fromCatalog) {
+        const mine = outbox.has(record.id) && local.get(record.id);
+        records.push(mine ? mergeRecords(mine, record) : record);
+      }
       // settings.json, and backup-status.json written by the laptop's loci-backup
       // (when the last backup and archive were made), each only when it changed.
       const isNew = path => files.has(path) && fingerprints.get(path) !== files.get(path);
@@ -231,7 +236,7 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
       if (backupStatus) fingerprints.set('backup-status.json', files.get('backup-status.json'));
       fingerprints = new Map([...fingerprints].filter(([path]) => files.has(path)));
       // A broken record in catalog.json is also downloaded, and found broken again: named once.
-      return { records, known: fingerprints, commit, settings, backupStatus, unreadable: [...new Set(unreadable)].sort() };
+      return { records, known: fingerprints, commit, settings, backupStatus, unreadable: [...new Set(unreadable)].sort(), paths: new Set(files.keys()) };
     },
 
     /**

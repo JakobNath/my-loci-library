@@ -17,7 +17,7 @@ const attr = value => escapeHtml(value ?? '');
 function fieldHtml(label, name, value, { type = 'text', hint = '', help = false } = {}) {
   const helpParts = help ? helpHtml(name) : { button: '', text: '' };
   return `<label class="field"><span class="field-label">${escapeHtml(label)}${helpParts.button}</span>`
-    + `<input name="${name}" type="${type}" value="${attr(value)}"${type === 'number' ? ' inputmode="decimal"' : ''} autocomplete="off">`
+    + `<input name="${name}" type="${type}" value="${attr(value)}"${type === 'number' ? ' inputmode="decimal" step="any"' : ''} autocomplete="off">`
     + (hint ? `<span class="preview">${escapeHtml(hint)}</span>` : '') + `${helpParts.text}</label>`;
 }
 
@@ -87,8 +87,12 @@ export function render(container, state, actions) {
     const action = event.target.closest('[data-action]');
     if (!action) return;
     editing = action.dataset.action === 'edit';
+    actions.setDraft('');
     draw();
   };
+
+  // Once something is typed, leaving the form asks first (main.js).
+  container.oninput = () => actions.setDraft('The set\'s details are not saved yet.');
 
   container.onsubmit = async event => {
     event.preventDefault();
@@ -105,7 +109,8 @@ export function render(container, state, actions) {
     const editions = saved ? state.library.entries.filter(entry => entry.edition.setRecord === saved.id).map(entry => entry.edition)
       : editionsOfSet(state.library.editionsById.values(), result.record);
     const changed = [...(result.record !== saved ? [result.record] : []), ...linkEditionsToSet(editions, result.record, actions.now())];
-    if (changed.length && !(await actions.saveRecords(changed))) return;
+    if (changed.length && !(await actions.saveRecords(changed, { drawn: saved ? [saved] : [] }))) return;
+    actions.setDraft('');
     actions.showNote(isNew ? `Saved, and ${editions.length} ${editions.length === 1 ? 'volume' : 'volumes'} linked to it` : 'Saved');
     if (isNew) actions.leaveForm(`#/set/${result.record.id}`);
     else { Object.assign(set, result.record); editing = false; render(container, state, actions); }

@@ -242,7 +242,8 @@ export function render(container, state, actions) {
     event.preventDefault();
     const existing = entry ? { edition: entry.edition, copy: chosenCopy, works: entry.works } : null;
     // A work this book no longer lists is trashed only when no other book holds it.
-    const usedElsewhere = workId => state.library.entries.some(other => other !== entry && other.edition.contents.some(piece => piece.work === workId));
+    // Told apart by ID: a sync while the form is open makes the library's entries anew.
+    const usedElsewhere = workId => state.library.entries.some(other => other.id !== existing.edition.id && other.edition.contents.some(piece => piece.work === workId));
     const typed = readForm(form);
     const result = recordsFromForm(typed, existing, { newId: actions.newId, now: actions.now(), today: actions.today(), authors: [...state.library.authorsById.values()], usedElsewhere });
     const problems = form.querySelector('.problems');
@@ -263,7 +264,8 @@ export function render(container, state, actions) {
       result.records = result.records.map(record => (record.type === 'edition' ? { ...record, images: wishRecord.images } : record));
       result.records.push(trashRecord(wishRecord, actions.today(), actions.now()));
     }
-    if (await actions.saveRecords(result.records)) {
+    const drawn = existing ? [existing.edition, existing.copy, ...existing.works].filter(Boolean) : [];
+    if (await actions.saveRecords(result.records, { drawn })) {
       actions.setDraft('');
       // Ticked as several works and not listed yet: said so, with where to find the book again.
       const { contentsToCome, medium } = result.records.find(record => record.type === 'edition') || edition;

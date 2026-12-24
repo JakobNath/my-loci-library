@@ -141,6 +141,37 @@ export async function openStorage(name = DATABASE) {
       transaction.objectStore('images').put(blob, id);
       return transactionDone(transaction);
     },
+    /**
+     * Keep the files of one picture and queue it for the next sync, together or
+     * not at all. The list of pictures to send is read and written in one
+     * transaction: a book's photos are saved at the same moment, and read
+     * apart from the writing, each had put back a list without the others.
+     * @param {string} id the picture's ID
+     * @param {{ thumb: Blob, detail: Blob, master?: Blob }} files
+     */
+    async savePicture(id, files) {
+      const transaction = db.transaction(['images', 'meta'], 'readwrite');
+      const done = transactionDone(transaction);
+      for (const size of ['thumb', 'detail', 'master']) if (files[size]) transaction.objectStore('images').put(files[size], `${id}/${size}`);
+      const waiting = await requestResult(transaction.objectStore('meta').get('imageOutbox')) || [];
+      transaction.objectStore('meta').put([...waiting.filter(other => other !== id), id], 'imageOutbox');
+      return done;
+    },
+    /** Mark pictures as sent; one queued meanwhile stays queued. */
+    async clearImageOutbox(ids) {
+      const transaction = db.transaction('meta', 'readwrite');
+      const done = transactionDone(transaction);
+      const waiting = await requestResult(transaction.objectStore('meta').get('imageOutbox')) || [];
+      transaction.objectStore('meta').put(waiting.filter(id => !ids.includes(id)), 'imageOutbox');
+      return done;
+    },
+    /** Save the shared settings changed here with their "unsent" mark, together, so a sync under way never finds one without the other. */
+    async saveSettings(settings) {
+      const transaction = db.transaction('meta', 'readwrite');
+      transaction.objectStore('meta').put(settings, 'settings');
+      transaction.objectStore('meta').put(true, 'settingsUnsent');
+      return transactionDone(transaction);
+    },
     async meta(key) {
       return requestResult(db.transaction('meta').objectStore('meta').get(key));
     },

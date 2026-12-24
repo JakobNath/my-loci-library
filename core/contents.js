@@ -27,6 +27,9 @@ export function typedNames(text) {
   return String(text || '').split(/;|\s+(?:and|&)\s+/i).map(name => name.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
+/** "Tolstoy, Leo" as "Leo Tolstoy"; any other name as it is. For finding a name already held, never for writing one. */
+export const surnameLast = name => name.replace(/^([^,]+),\s*([^,]+)$/, '$2 $1');
+
 /**
  * Read pasted contents.
  * @param {string} text one work per line

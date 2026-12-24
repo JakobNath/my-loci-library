@@ -72,6 +72,8 @@ export function render(container, state, actions) {
     container.innerHTML = '<p class="empty">This book is not in the catalog (it may be in the trash).</p>';
     return;
   }
+  // The works as this page shows them; a sync while it is open makes the library anew.
+  const drawnWorks = state.library.worksById;
   const works = entry.edition.contents.map(piece => entry.works.find(work => work.id === piece.work)).filter(Boolean);
   // Each work's own authors, or the book's when it names none.
   const namesOf = work => work.authors.map(id => (state.library.authorsById.get(id) || {}).name).filter(Boolean);
@@ -128,7 +130,7 @@ export function render(container, state, actions) {
       category: value(row, 'category'), tags: splitTags(value(row, 'tags')),
     }));
     const same = { author: value(form, 'sameAuthor'), originalLanguage: value(form, 'sameLanguage'), category: value(form, 'sameCategory'), tags: splitTags(value(form, 'sameTags')) };
-    const result = worksFromRows(rows, same, state.library.worksById, { newId: actions.newId, now: actions.now(), authors: [...state.library.authorsById.values()] });
+    const result = worksFromRows(rows, same, drawnWorks, { newId: actions.newId, now: actions.now(), authors: [...state.library.authorsById.values()] });
     // Translators and the text each work is printed in are kept on the book's contents, so the edition changes with them.
     const details = [...form.querySelectorAll('[data-row]')].map(row => ({ id: row.dataset.row, translator: value(row, 'translator'), version: boxValue(row, 'version') }));
     const edition = withEntryDetails(entry.edition, details, actions.now());
@@ -140,7 +142,7 @@ export function render(container, state, actions) {
       problems.scrollIntoView({ block: 'center' });
       return;
     }
-    if (!result.records.length || await actions.saveRecords(result.records)) {
+    if (!result.records.length || await actions.saveRecords(result.records, { drawn: [entry.edition, ...works] })) {
       const saved = result.records.filter(record => record.type === 'work').length;
       const note = [saved ? `${saved} ${saved === 1 ? 'work' : 'works'}` : '', edition !== entry.edition ? 'the translators and texts' : ''].filter(Boolean).join(' and ');
       actions.showNote(note ? `Saved ${note}` : 'Nothing was changed');

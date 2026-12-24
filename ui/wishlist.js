@@ -9,6 +9,7 @@
 
 import { escapeHtml } from '../core/html.js';
 import { normalizeForSearch } from '../core/search.js';
+import { textKey, compareKeys, sortNameOf } from '../core/library.js';
 import { wishFromForm, isbnInText } from '../core/entry.js';
 import { combineFound } from '../core/lookup.js';
 import { trashRecord } from '../core/trash.js';
@@ -21,15 +22,16 @@ import { loadKnownSets } from './known-sets.js';
 const SORTS = [['added', 'Newest'], ['title', 'Title'], ['author', 'Author']];
 const sortKey = {
   added: item => item.created,
-  title: item => normalizeForSearch(item.title.replace(/^(the|a|an) /i, '')),
-  author: item => normalizeForSearch(item.authors[0] ? item.authors[0].split(' ').pop() : '~'),
+  title: item => textKey(item.title.replace(/^(the|a|an) /i, '')),
+  author: item => (item.authors[0] ? textKey(sortNameOf({ name: item.authors[0] })) : null),
 };
 const SEARCH_DELAY = 450; // milliseconds after the last key before searching as you type
 
 function sortedItems(items, sort) {
   const key = sortKey[sort] || sortKey.added;
-  const keyed = items.map(item => ({ item, key: key(item) }));
-  keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) * (sort === 'added' ? -1 : 1));
+  // Ties go by title: a set's missing volumes are all added at one moment.
+  const keyed = items.map(item => ({ item, key: key(item), title: sortKey.title(item) }));
+  keyed.sort((a, b) => compareKeys(a.key, b.key, key === sortKey.added) || compareKeys(a.title, b.title, false));
   return keyed.map(({ item }) => item);
 }
 
@@ -40,10 +42,13 @@ function coverPictureHtml(item, preview) {
   return cover ? `<img class="wish-cover" data-image="${escapeHtml(cover.id)}/thumb" alt="">` : '';
 }
 
+// A book may have several translators (Pevear and Volokhonsky), shown and typed as one line.
+const translatorsOf = contributors => contributors.filter(person => person.role === 'translator').map(person => person.name).join('; ');
+
 function formHtml(item, draft) {
   const values = draft ? draft.values : item ? {
     title: item.title, subtitle: item.subtitle, authors: item.authors.join('; '), publisher: item.publisher, isbn: item.isbn, notes: item.notes,
-    translator: (item.contributors.find(person => person.role === 'translator') || {}).name,
+    translator: translatorsOf(item.contributors),
   } : {};
   const value = name => escapeHtml(values[name] ?? '');
   const coverHtml = coverPictureHtml(item, draft && draft.cover && draft.cover.preview);
@@ -53,7 +58,7 @@ function formHtml(item, draft) {
       <label class="field">Title<input name="title" value="${value('title')}" autocomplete="off"></label>
       <label class="field">Subtitle<input name="subtitle" value="${value('subtitle')}" autocomplete="off"></label>
       <label class="field">Authors (separate with ;)<input name="authors" value="${value('authors')}" autocomplete="off"></label>
-      <div class="field-row"><label class="field">Translator<input name="translator" value="${value('translator')}" autocomplete="off"></label>
+      <div class="field-row"><label class="field">Translator (several: separate with ;)<input name="translator" value="${value('translator')}" autocomplete="off"></label>
         <label class="field">Publisher<input name="publisher" value="${value('publisher')}" autocomplete="off"></label>
         <label class="field">ISBN<input name="isbn" value="${value('isbn')}" inputmode="numeric" autocomplete="off"></label></div>
       <label class="field">Note: why we want it, prices, where we saw it<textarea name="notes" rows="3">${value('notes')}</textarea></label>
@@ -70,8 +75,8 @@ const FIND_HTML = `<div class="block wish-find">
   </div>`;
 
 function itemHtml(item) {
-  const translator = item.contributors.find(person => person.role === 'translator');
-  const lineHtml = escapeHtml([item.subtitle, item.authors.join(', '), translator && `trans. ${translator.name}`, item.publisher, item.isbn && `ISBN ${item.isbn}`].filter(Boolean).join(' · '));
+  const translator = translatorsOf(item.contributors);
+  const lineHtml = escapeHtml([item.subtitle, item.authors.join(', '), translator && `trans. ${translator}`, item.publisher, item.isbn && `ISBN ${item.isbn}`].filter(Boolean).join(' · '));
   const notesHtml = item.notes ? `<div class="notes"><p>${escapeHtml(item.notes)}</p></div>` : '';
   return `<div class="block wish" id="wish-${escapeHtml(item.id)}"><div class="wish-head">${coverPictureHtml(item)}<div>`
     + `<h2 class="block-title">${escapeHtml(item.title)}</h2><p class="wish-line">${lineHtml}</p></div></div>${notesHtml}`
@@ -87,7 +92,7 @@ export function render(container, state, actions) {
   let searchTimer = null;
   let asked = 0; // the newest search; older answers arriving late are ignored
   let knownSets = []; // the known sets' lists, drawn as set gaps once read
-  loadKnownSets().then(sets => { knownSets = sets; if (sets.length) draw(); });
+  loadKnownSets().then(sets => { knownSets = sets; if (sets.length && !editing) draw(); });
 
   // Each known set we hold at least one volume of, with the volumes missing.
   function gaps() {
@@ -174,7 +179,6 @@ export function render(container, state, actions) {
     if (mine !== asked) return;
     if (isbn && !found && !title) { findStatus(`No book with ISBN ${isbn} was found. Type its title instead, or type it in yourself.`); return; }
     const book = found || {};
-    const translator = (book.contributors || []).find(person => person.role === 'translator');
     const coverUrl = cover ? openLibraryCoverUrlById(cover) : book.cover && book.cover.url;
     let picture = await coverFor(coverUrl, cover ? 'openlibrary' : book.cover && book.cover.source, book.cover && book.cover.waiting && !cover);
     // No cover for this exact edition: the cover Open Library shows for the work is close enough for a wish.
@@ -183,7 +187,7 @@ export function render(container, state, actions) {
       if (work && work.cover) picture = await coverFor(openLibraryCoverUrlById(work.cover), 'openlibrary', false);
     }
     draft = {
-      values: { title: book.title || title, subtitle: book.subtitle || '', authors: (book.authors && book.authors.length ? book.authors : authors).join('; '), translator: translator ? translator.name : '', publisher: book.publisher || '', isbn: isbn || '', notes: '' },
+      values: { title: book.title || title, subtitle: book.subtitle || '', authors: (book.authors && book.authors.length ? book.authors : authors).join('; '), translator: translatorsOf(book.contributors || []), publisher: book.publisher || '', isbn: isbn || '', notes: '' },
       cover: picture,
     };
     if (mine !== asked) return;
@@ -210,6 +214,8 @@ export function render(container, state, actions) {
   // ---------- answers ----------
 
   container.oninput = event => {
+    // Once something is typed, leaving the form asks first (main.js).
+    if (event.target.closest('[data-wish-form]')) actions.setDraft('This wish is not saved yet.');
     if (!('find' in event.target.dataset)) return;
     clearTimeout(searchTimer);
     const text = event.target.value;
@@ -224,6 +230,9 @@ export function render(container, state, actions) {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const { action, id, value } = button.dataset;
+    // Everything but Cancel closes an open form, and asks first when something was typed in it.
+    if (action === 'cancel') actions.setDraft('');
+    else if (!actions.mayDrop()) return;
     if (action === 'sort') { actions.setDevice({ wishSort: value }); return; }
     if (action === 'pick') {
       const candidate = candidates[Number(value)];
@@ -272,6 +281,7 @@ export function render(container, state, actions) {
     const saved = cover ? { ...record, images: [{ id: imageId, kind: 'cover', source: cover.source, color: cover.files ? cover.files.color : null, ratio: cover.files ? cover.files.ratio : null, master: false, waiting: cover.waiting || null }] } : record;
     if (await actions.saveRecords([saved])) {
       if (cover && cover.files) actions.saveImageFiles(imageId, cover.files);
+      actions.setDraft('');
       editing = null;
       draft = null;
       draw();

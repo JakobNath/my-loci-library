@@ -4,6 +4,7 @@
 // are only suggestions for a person to confirm.
 
 import { normalizeForSearch } from './search.js';
+import { surnameLast } from './contents.js';
 
 // Titles compared without case, accents, punctuation or a leading article.
 const titleKey = title => normalizeForSearch(title).replace(/^(the|a|an) /, '');
@@ -31,7 +32,7 @@ export function editionsWithIsbn(isbn, entries) {
 export function suggestWorks(title, authorNames, library) {
   const key = titleKey(title);
   if (!key) return [];
-  const names = new Set(authorNames.map(normalizeForSearch));
+  const names = new Set(authorNames.flatMap(name => [name, surnameLast(name)]).map(normalizeForSearch));
   const suggestions = [];
   for (const work of library.worksById.values()) {
     if (titleKey(work.title) !== key) continue;

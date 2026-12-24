@@ -4,7 +4,7 @@
 
 import { newRecord, withField } from './records.js';
 import { parseDating, isRevised, opinionsOf, revisedDating, workingDating, revisionProblem, NEEDS_FIRST_DATE } from './dating.js';
-import { parseContentsLines, typedNames } from './contents.js';
+import { parseContentsLines, contentsLine, typedNames, surnameLast } from './contents.js';
 import { normalizeForSearch } from './search.js';
 import { trashRecord } from './trash.js';
 
@@ -82,6 +82,17 @@ export function firstPrintedFromText(text) {
   // A printed book's year: four digits from the age of printing on.
   if (!/^\d{4}$/.test(plain)) return { year: null, problem: `"${plain}" is not a year for "First edition's year" (such as 1912).` };
   return { year: Number(plain), problem: null };
+}
+
+/**
+ * What is wrong with the year typed for an edition or printing: a slip such
+ * as "20003" would otherwise be saved as it stands.
+ * @param {string|number|null} text
+ * @returns {string|null} null when it is empty or a year of four digits
+ */
+export function editionYearProblem(text) {
+  const plain = String(text ?? '').trim();
+  return !plain || /^\d{4}$/.test(plain) ? null : `"${plain}" is not a year for "Year of this edition or printing" (such as 1991).`;
 }
 
 /**
@@ -187,15 +198,30 @@ function update(record, values, now) {
 function authorMatcher(authors, records, { newId, now }) {
   const known = new Map();
   for (const author of authors) for (const name of [author.name, ...author.otherNames]) known.set(key(name), author.id);
+  // "Tolstoy, Leo" is the Leo Tolstoy already held; one not held is kept as typed.
+  const idOf = name => known.get(key(name)) ?? known.get(key(surnameLast(name)));
   const authorIds = names => names.map(name => name.trim()).filter(Boolean).map(name => {
-    if (!known.has(key(name))) {
+    if (!idOf(name)) {
       const author = newRecord('author', newId(), now, { name });
       records.push(author);
       known.set(key(name), author.id);
     }
-    return known.get(key(name));
+    return idOf(name);
   });
-  return { known, authorIds };
+  return { idOf, authorIds };
+}
+
+// A contents box read back, one work per line. A line left as the form wrote it
+// (contentsLine) stands for the work it was written for and is not read again:
+// "George Orwell — 1984" would read as a work called "George Orwell".
+function linesOfBox(text, works, written) {
+  const free = new Set(works);
+  return text.split(/\r?\n/).flatMap(line => {
+    const work = [...free].find(item => written(item) === line.trim());
+    if (!work) return parseContentsLines(line);
+    free.delete(work);
+    return [{ author: null, title: work.title, date: null, translator: null, work }];
+  });
 }
 
 // Which of a book's works each contents line stands for, when the book is
@@ -203,13 +229,13 @@ function authorMatcher(authors, records, { newId, now }) {
 // (Sophocles' and Euripides' Electra) stay apart; a line whose author was
 // changed is then found by its title. Each work is taken once.
 function worksForLines(lines, works, sameAuthors) {
-  const free = new Set(works);
+  const free = new Set(works.filter(work => !lines.some(line => line.work === work)));
   const take = test => {
     const work = [...free].find(test);
     if (work) free.delete(work);
     return work;
   };
-  const exact = lines.map(line => take(work => key(work.title) === key(line.title) && sameAuthors(work, line)));
+  const exact = lines.map(line => line.work || take(work => key(work.title) === key(line.title) && sameAuthors(work, line)));
   return lines.map((line, i) => exact[i] || take(work => key(work.title) === key(line.title)));
 }
 
@@ -270,7 +296,7 @@ export function wishFromForm(form, existing, { newId, now }) {
     title: text(form.title),
     subtitle: text(form.subtitle) || null,
     authors: text(form.authors).split(';').map(name => name.trim()).filter(Boolean),
-    contributors: text(form.translator) ? [{ name: text(form.translator), role: 'translator' }] : [],
+    contributors: typedNames(form.translator).map(name => ({ name, role: 'translator' })),
     publisher: text(form.publisher) || null,
     isbn: isbn13(form.isbn) || text(form.isbn) || null,
     notes: text(form.notes),
@@ -297,7 +323,8 @@ export function formFromWish(wish) {
 
 /**
  * Build the records for one book from the form.
- * @param {object} form the values typed (see ui/edit.js for its shape)
+ * @param {object} form the values typed (see ui/edit.js for its shape); contentsLines, from the add
+ *   screen's cards, gives the contents already read: { author, title, date, translator } for each work
  * @param {{ edition: object, copy: object|null, works: object[] }|null} existing the book being edited, or null for a new one
  * @param {{ newId: () => string, now: string, today: string, authors: object[], works?: Map<string, object>, setWorks?: object[], usedElsewhere?: (workId: string) => boolean }} context
  *   works: every work by ID, needed when form.workId or form.sameWorks links the book to existing works;
@@ -318,6 +345,9 @@ export function recordsFromForm(form, existing, context) {
   // check can still be edited.
   const isUnchanged = Boolean(existing) && isbn === existing.edition.isbn;
   if (isbn && !isUnchanged && !hasValidCheckDigit(form.isbn)) problems.push(`"${form.isbn}" is not an ISBN: its last digit does not fit. Check it against the book.`);
+  // A year already saved is let be, like the ISBN.
+  const yearProblem = existing && String(form.year) === String(existing.edition.year ?? '') ? null : editionYearProblem(form.year);
+  if (yearProblem) problems.push(yearProblem);
   // The first printing, the other ISBNs (format 6) and the height. A form without their boxes
   // (undefined) leaves them as they are, so an edit elsewhere never clears them.
   const printing = {};
@@ -340,7 +370,7 @@ export function recordsFromForm(form, existing, context) {
     }
   }
 
-  const { known, authorIds } = authorMatcher(authors, records, { newId, now });
+  const { idOf, authorIds } = authorMatcher(authors, records, { newId, now });
 
   // Works: one for a single book, or one per contents line for an anthology.
   const oldWorks = existing ? existing.works : [];
@@ -351,7 +381,10 @@ export function recordsFromForm(form, existing, context) {
   // Ticked as holding several works but not listed yet: saved as one book that
   // waits for its contents (contentsToCome, below), so an edit made for another
   // reason is never held up by a missing list.
-  const lines = form.contents === null ? [] : parseContentsLines(form.contents);
+  // The add screen gives each work's parts as they stand on its card (form.contentsLines).
+  const nameOf = new Map(authors.map(author => [author.id, author.name]));
+  const written = work => contentsLine(work, work.authors.map(id => nameOf.get(id) || ''), (oldContents.find(entry => entry.work === work.id) || {}).translator || null);
+  const lines = form.contents === null ? [] : form.contentsLines || linesOfBox(form.contents, oldWorks.length > 1 ? oldWorks : [], written);
   if (lines.length || (form.contents !== null && oldWorks.length > 1)) {
     contents = [];
     // A line naming no author takes the book's one author, from the form with a box for it above the
@@ -362,7 +395,7 @@ export function recordsFromForm(form, existing, context) {
     const heldOne = oldContents.length === 1;
     const heldValues = heldOne ? { originalLanguage: form.work.originalLanguage || null, category: form.work.category || null, tags: form.work.tags } : {};
     const sameAuthors = (work, line) => {
-      const ids = namesOn(line).map(name => known.get(key(name)));
+      const ids = namesOn(line).map(idOf);
       return ids.length === work.authors.length && ids.every(id => work.authors.includes(id));
     };
     const matches = worksForLines(lines, oldWorks, sameAuthors);
@@ -377,6 +410,7 @@ export function recordsFromForm(form, existing, context) {
     };
     for (const [i, line] of lines.entries()) {
       const match = matches[i];
+      if (line.work) { contents.push(entryFor(line.work.id)); continue; }
       // A line still as the list gives it takes the list's details; a line a person changed is saved as typed.
       const listed = knownSet.works.find(item => key(item.title) === key(line.title) && key(item.author) === key(line.author || ''));
       if (listed && listed.piece) {

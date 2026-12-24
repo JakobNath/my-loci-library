@@ -9,7 +9,8 @@ const BASE = 'https://openlibrary.org';
 const TIMEOUT = 8000; // milliseconds before giving up, so a slow answer never holds up scanning
 
 async function getJson(url, fetchFn) {
-  const response = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT) });
+  const response = await fetchFn(url, { signal: AbortSignal.timeout(TIMEOUT) })
+    .catch(() => { throw new Error('Open Library could not be reached.'); });
   if (!response.ok) throw new Error(`Open Library answered ${response.status}.`);
   return response.json();
 }

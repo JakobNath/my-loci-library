@@ -7,7 +7,7 @@
 
 import { escapeHtml } from '../core/html.js';
 import { normalizeForSearch } from '../core/search.js';
-import { parseContentsLines, typedNames } from '../core/contents.js';
+import { typedNames } from '../core/contents.js';
 import { helpHtml } from './field-help.js';
 import { workLanguageQuestion, originalTitleQuestion, searchTitle } from '../core/date-search.js';
 import { searchLinkHtml } from './date-help.js';
@@ -21,12 +21,13 @@ export const attr = value => escapeHtml(value ?? '');
 /**
  * A labelled box. help: the field's name in FIELD_HELP (ui/field-help.js),
  * for an "i" beside the label; hint: a short line under the box; suggest and
- * separator: the names offered as it is typed in (ui/suggest.js).
+ * separator: the names offered as it is typed in (ui/suggest.js). A number box
+ * takes cents: without step="any" the browser refuses "12.50".
  */
 export function fieldHtml(label, name, value, { missing = false, suggest = '', separator = '', type = 'text', help = false, hint = '' } = {}) {
   const helpParts = help ? helpHtml(name) : { button: '', text: '' };
   const labelHtml = help ? `<span class="field-label">${escapeHtml(label)}${helpParts.button}</span>` : escapeHtml(label);
-  return `<label class="field${missing ? ' is-missing' : ''}">${labelHtml}<input name="${name}" type="${type}" value="${attr(value)}"${suggest ? suggestAttributesHtml(suggest, separator) : ''} autocomplete="off"${type === 'number' ? ' inputmode="decimal"' : ''}>`
+  return `<label class="field${missing ? ' is-missing' : ''}">${labelHtml}<input name="${name}" type="${type}" value="${attr(value)}"${suggest ? suggestAttributesHtml(suggest, separator) : ''} autocomplete="off"${type === 'number' ? ' inputmode="decimal" step="any"' : ''}>`
     + (hint ? `<span class="preview">${escapeHtml(hint)}</span>` : '') + `${helpParts.text}</label>`;
 }
 
@@ -123,10 +124,11 @@ export function translationStepHtml(book, isTranslated, languageChoices = []) {
 
 // A collection with several translators: which one translated each work.
 // Each row starts at the translator its contents line names, or the list's.
-export function workTranslatorsStepHtml(book) {
+// lines: the works, as parseContentsLines or a collection's cards give them.
+export function workTranslatorsStepHtml(book, lines) {
   const names = typedNames(book.translator);
   const chosen = new Map((book.workTranslators || []).map(row => [normalizeForSearch(row.title), row.translator]));
-  const rowsHtml = parseContentsLines(book.contents).map(line => {
+  const rowsHtml = lines.map(line => {
     const title = normalizeForSearch(line.title);
     const translator = chosen.has(title) ? chosen.get(title) : line.translator || '';
     const options = [...new Set(['', ...names, translator])];

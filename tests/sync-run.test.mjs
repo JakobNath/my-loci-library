@@ -24,18 +24,23 @@ function memoryStorage() {
     async saveRecords() {},
     async meta(key) { return meta.get(key); },
     async saveMeta(key, value) { meta.set(key, value); },
-    async image() { return null; },
+    async clearImageOutbox(ids) { meta.set('imageOutbox', (meta.get('imageOutbox') || []).filter(id => !ids.includes(id))); },
+    pictures: new Map(),
+    async image(key) { return this.pictures.get(key) || null; },
   };
 }
 
 // A GitHub that has nothing new, and runs `duringPush` while a push is on its way.
 function quietGitHub(duringPush = () => {}) {
   const pushed = [];
+  const pictures = []; // the paths of the pictures sent
   return {
     pushed,
-    async pull({ known }) { return { records: [], known, commit: 'c1', settings: null, backupStatus: null, unreadable: [] }; },
-    async push({ records }) {
+    pictures,
+    async pull({ known }) { return { records: [], known, commit: 'c1', settings: null, backupStatus: null, unreadable: [], paths: new Set(pictures) }; },
+    async push({ records, images }) {
       pushed.push(records);
+      pictures.push(...images.map(image => image.path));
       await duringPush();
       return { known: new Map(), commit: 'c2' };
     },
@@ -76,6 +81,22 @@ test('a picture added while the sync is sending stays queued', async () => {
   });
   await runSync(app, github, true);
   assert.deepEqual(await storage.meta('imageOutbox'), ['pictureB']);
+});
+
+test('a picture that was never queued, and that GitHub lacks, is sent from the device that holds it', async () => {
+  const storage = memoryStorage();
+  const app = appWith([], storage);
+  const images = ['pictureC', 'pictureD', 'pictureE'].map(id => ({ id, kind: 'contents', source: 'photo', color: null, ratio: 1, master: true, waiting: null }));
+  const edition = newRecord('edition', 't00000000008', T0, { title: 'A Treatise of Human Nature', images });
+  app.state.records.set(edition.id, edition);
+  // This phone took C and D; E was taken on the other phone, which has not sent it yet.
+  for (const id of ['pictureC', 'pictureD']) for (const size of ['thumb', 'detail', 'master']) storage.pictures.set(`${id}/${size}`, new Blob(['x']));
+  const github = quietGitHub();
+  github.pictures.push('images/thumb/pictureC.jpg', 'images/detail/pictureC.jpg', 'images/master/pictureC.jpg');
+  await runSync(app, github, true);
+  assert.deepEqual(github.pictures.slice(3), ['images/thumb/pictureD.jpg', 'images/detail/pictureD.jpg', 'images/master/pictureD.jpg']);
+  await runSync(app, github, true);
+  assert.equal(github.pushed.length, 1, 'sent once, then nothing is left to send');
 });
 
 test('a sync that brings nothing new leaves the screen as it is', async () => {

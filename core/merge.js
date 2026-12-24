@@ -52,8 +52,10 @@ export function mergeRecords(mineAsRead, theirsAsRead, baseAsRead = null) {
     let value = theirsLater ? theirs[name] : mine[name];
     let at = theirsLater ? theirsAt : mineAt;
     if (base) {
-      const mineChanged = text(mine[name]) !== text(base[name]);
-      const theirsChanged = text(theirs[name]) !== text(base[name]);
+      // Changed and changed back (trashed, then restored) is a change too: only its stamp shows it.
+      const baseAt = base.changed[name] || '';
+      const mineChanged = mineAt !== baseAt || text(mine[name]) !== text(base[name]);
+      const theirsChanged = theirsAt !== baseAt || text(theirs[name]) !== text(base[name]);
       if (mineChanged && !theirsChanged) [value, at] = [mine[name], mineAt];
       else if (theirsChanged && !mineChanged) [value, at] = [theirs[name], theirsAt];
       else if (mineChanged && ITEM_KEYS[name]) value = mergedList(name, base[name], mine[name], theirs[name], theirsLater);
@@ -64,6 +66,25 @@ export function mergeRecords(mineAsRead, theirsAsRead, baseAsRead = null) {
   // Marked on one device as waiting for its contents while the other listed them: it waits no longer.
   if (merged.contentsToCome && merged.contents.length > 1) merged.contentsToCome = false;
   return merged;
+}
+
+/**
+ * Records brought onto the catalog as it is now, when they were made from an
+ * earlier moment of it. A form is drawn, and a sync may bring the other device's
+ * changes while it is open; a sync starts, and a person may save while it
+ * downloads. Written as they stand, the records would undo what came between.
+ * A record nothing changed meanwhile, and a new one, is left as it is.
+ * @param {object[]} made the records to save
+ * @param {Map<string, object>} before the records they were made from, by ID
+ * @param {Map<string, object>} current every record as it is now, by ID
+ * @returns {object[]} the records to save
+ */
+export function ontoCurrent(made, before, current) {
+  return made.map(record => {
+    const from = before.get(record.id);
+    const now = current.get(record.id);
+    return !from || !now || now === from ? record : mergeRecords(record, now, from);
+  });
 }
 
 const asStored = record => JSON.parse(recordToFileText(migrate(record)));

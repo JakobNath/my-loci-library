@@ -9,8 +9,10 @@ import { valueSummary, copyValueOf } from './value.js';
 import { bindingText } from './bindings.js';
 
 // A CSV cell: quoted when it holds a comma, quote or line break, quotes doubled (RFC 4180).
+// Words that start like a formula ("- a gift from Anna") get a space before them, or a
+// spreadsheet works them out and shows "#NAME?".
 function cell(value) {
-  const text = value === null || value === undefined ? '' : String(value);
+  const text = value === null || value === undefined ? '' : typeof value === 'string' && /^[=+@-]/.test(value) ? ` ${value}` : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 const csvText = rows => `${rows.map(row => row.map(cell).join(',')).join('\r\n')}\r\n`;

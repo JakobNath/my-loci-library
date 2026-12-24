@@ -88,13 +88,14 @@ const withRevision = (date, revised) => (filled(date) && filled(revised) ? `${St
  * "unknown" (answered "Don't know") or "none" (empty, and not needed).
  * step: the step that asks it, for a tap to go back to; '' when no step does.
  * @param {object} book the book being added
- * @param {{ translated?: boolean, bookLanguages?: string, single?: boolean, contentsToCome?: boolean, steps?: string[], linkedDating?: string }} [about]
+ * @param {{ translated?: boolean, bookLanguages?: string, single?: boolean, contentsToCome?: boolean, steps?: string[], linkedDating?: string, linkedWork?: object|null }} [about]
  *   steps: the steps this book has; linkedDating: the date of a work already held that the book was joined to;
+ *   linkedWork: that work, whose language, title, category and tags stand and are not asked;
  *   contentsToCome: a collection whose works are not listed yet, so it has no cards, and no date or original title of its own
  * @returns {{ title: string, rows: { label: string, value: string, state: string, step: string }[] }[]}
  */
 export function checkRows(book, about = {}) {
-  const { translated = false, bookLanguages = '', single = true, contentsToCome = false, steps = [], linkedDating = '' } = about;
+  const { translated = false, bookLanguages = '', single = true, contentsToCome = false, steps = [], linkedDating = '', linkedWork = null } = about;
   const found = book.found;
   const unknown = book.unknown || new Set();
   const stepOf = (...names) => names.find(name => steps.includes(name)) || '';
@@ -130,14 +131,17 @@ export function checkRows(book, about = {}) {
     row('Height', filled(book.heightCm) ? `${book.heightCm} cm` : found.height ? `${Math.round(found.height / 10)} cm (from a record)` : '', 'wanted', '', stepOf('spine')),
     row('Binding', joined(book.binding, book.material, ...(book.extras || [])), 'wanted', 'binding', stepOf('binding')),
   ];
-  const subjects = [row('Category', book.category, 'none', '', stepOf('subjects')), row('Tags', book.tags, 'none', '', stepOf('subjects'))];
+  // A work already held keeps its own details: shown as they are, with no step to change them.
+  const own = linkedWork || book;
+  const language = linkedWork ? linkedWork.originalLanguage : book.language;
+  const subjects = [row('Category', own.category, 'none', '', stepOf('subjects')), row('Tags', own.tags, 'none', '', stepOf('subjects'))];
   const works = contentsToCome ? [
     row('Contents', '', 'wanted', '', stepOf('contents')),
     row('Original language', book.language, 'wanted', 'language', stepOf('language')),
     ...subjects,
   ] : single ? [
-    row('Original language', book.language, 'wanted', 'language', stepOf('language')),
-    row('Original title', book.originalTitle, 'none', '', stepOf('language')),
+    row('Original language', language, linkedWork ? 'none' : 'wanted', 'language', stepOf('language')),
+    row('Original title', own.originalTitle, 'none', '', stepOf('language')),
     linkedDating ? row('Original date', `${linkedDating} (the work you already have)`, 'wanted', '', '')
       : row('Original date', book.dateUnknown && !filled(book.dating) ? '' : withRevision(book.dating, book.revised), 'wanted', 'dating', stepOf('date')),
     ...(filled(book.revised) ? [row('Text in this book', book.version, 'none', '', stepOf('date'))] : []),

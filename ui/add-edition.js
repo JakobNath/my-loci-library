@@ -5,7 +5,7 @@
 // book?" and saves what is read here.
 
 import { escapeHtml } from '../core/html.js';
-import { isbn13, otherIsbnsFromText, firstPrintedFromText, publisherRows, publishersFromRows } from '../core/entry.js';
+import { isbn13, hasValidCheckDigit, otherIsbnsFromText, firstPrintedFromText, editionYearProblem, publisherRows, publishersFromRows } from '../core/entry.js';
 import { typedNames } from '../core/contents.js';
 import { firstEditionQuestion } from '../core/date-search.js';
 import { attr, fieldHtml, navHtml } from './add-questions.js';
@@ -71,7 +71,10 @@ export function editionStepProblems(book) {
   const problems = [];
   const isbn = found.isbn ? isbn13(found.isbn) : null;
   if (found.isbn && !isbn) problems.push(`"${found.isbn}" is not an ISBN (10 or 13 digits).`);
+  else if (isbn && !hasValidCheckDigit(found.isbn)) problems.push(`"${found.isbn}" is not an ISBN: its last digit does not fit. Check it against the book.`);
   problems.push(...otherIsbnsFromText(book.otherIsbnsText, isbn).problems);
+  const yearProblem = editionYearProblem(found.year);
+  if (yearProblem) problems.push(yearProblem);
   const firstPrinted = firstPrintedFromText(found.firstPrinted);
   if (firstPrinted.problem) problems.push(firstPrinted.problem);
   return problems;

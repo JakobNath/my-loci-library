@@ -29,6 +29,31 @@ export function normalizeForSearch(text) {
   return out.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+// Words with an apostrophe inside, straight or curly: "Gulliver's", "O’Connor".
+const WITH_APOSTROPHE = /[^\s'’‘ʼ]+(?:['’‘ʼ][^\s'’‘ʼ]+)+/g;
+
+/**
+ * Text to be searched, normalized. A word with an apostrophe is there twice, as
+ * "gulliver s" and as "gullivers", since a phone's typing often leaves the apostrophe out.
+ */
+export function searchable(text) {
+  const words = String(text ?? '').match(WITH_APOSTROPHE);
+  return normalizeForSearch(words ? `${text} ${words.join(' ').replace(/['’‘ʼ]/g, '')}` : text);
+}
+
+/**
+ * What a person typed in the search box, as the words to look for. An ISBN is
+ * one word however it is hyphenated; an ISBN-10, as older books print it, is
+ * looked for by the nine digits it shares with the ISBN-13 the catalog keeps.
+ * @returns {string[]} empty when nothing but spaces or punctuation was typed
+ */
+export function queryWords(query) {
+  const plain = String(query ?? '').replace(/[\s-]/g, '');
+  if (/^97[89]\d{10}$/.test(plain)) return [plain];
+  if (/^\d{9}[\dX]$/i.test(plain)) return [`978${plain.slice(0, 9)}`];
+  return normalizeForSearch(query).split(' ').filter(Boolean);
+}
+
 /**
  * The search text of an edition: everything a search should find it by.
  * @param {object} edition
@@ -52,7 +77,7 @@ export function searchTextOf(edition, worksById, authorsById, copies = [], set =
     }
   }
   for (const copy of copies) parts.push(copy.notes, ...copy.location);
-  return normalizeForSearch(parts.filter(Boolean).join(' '));
+  return searchable(parts.filter(Boolean).join(' '));
 }
 
 /**
@@ -64,16 +89,17 @@ export function searchTextOf(edition, worksById, authorsById, copies = [], set =
 export function piecesTextOf(edition) {
   const pieces = [];
   edition.contents.forEach((entry, index) => {
-    if (entry.piece) pieces.push({ index, text: normalizeForSearch([entry.piece.title, entry.piece.author, entry.piece.originalTitle].filter(Boolean).join(' ')) });
+    if (entry.piece) pieces.push({ index, text: searchable([entry.piece.title, entry.piece.author, entry.piece.originalTitle].filter(Boolean).join(' ')) });
   });
   return pieces;
 }
 
 /**
  * Whether a search text matches what a person typed: every word they typed
- * must appear somewhere (as the start of a word or inside one).
+ * must appear somewhere (as the start of a word or inside one). Nothing
+ * matches a query with no words in it.
  */
 export function matchesSearch(searchText, query) {
-  const words = normalizeForSearch(query).split(' ').filter(Boolean);
-  return words.every(word => searchText.includes(word));
+  const words = queryWords(query);
+  return words.length > 0 && words.every(word => searchText.includes(word));
 }
