@@ -11,7 +11,7 @@ Last brought up to date on 24 December 2026 (after 1.34.0).
 - 1.34.1: the Pictures buttons on the book page have their outlines again (his wife missed them).
 - 1.34.0 (24 December): sharp covers in the Library, authors renamed and merged in Settings, and a calmer look (decisions of 24 December in `photos-and-scanning.md` and `screens.md`).
 - 1.33.0 (24 December): the second round of the bug hunt (a late answer drew over another screen, a sync threw the Library back to its top, two open copies overwrote each other, a book added to a shelf could stand before others), and how the app feels: the way back by name and place, movement, Save in reach, Undo, Cancel on a lookup.
-- 1.32.0 (24 December) is the bug hunt: about ninety errors six testers found in 1.31.0, all fixed but those listed in the workspace's `handoffs/2026-12-24-bug-hunt.md`. The worst: photos saved at the same moment were not all sent; a form left open while a sync ran undid the other phone's change; a list of works could lose dates or whole works when edited; an old edition found by its title was filled in as another book; BC dates from Wikidata were a year late (decisions of 24 December in `sync.md`, `photos-and-scanning.md`, `screens.md` and `book-data.md`).
+- 1.32.0 (24 December) is the bug hunt: about ninety errors six testers found in 1.31.0, all fixed but the four under "Known and not fixed" below. The worst: photos saved at the same moment were not all sent; a form left open while a sync ran undid the other phone's change; a list of works could lose dates or whole works when edited; an old edition found by its title was filled in as another book; BC dates from Wikidata were a year late (decisions of 24 December in `sync.md`, `photos-and-scanning.md`, `screens.md` and `book-data.md`).
 - 1.31.0 (23 December) is the last of the four: an anthology saved with blank contents is remembered (`contentsToCome`, data format 8) and listed under "Needs details" until its works are typed in; Edit book keeps its Authors box meanwhile, and works listed without an author take the book's one author (decisions of 23 December at the end of `docs/decisions/data-format.md` and `screens.md`). A record becomes format 8 when it is next saved; an app older than 1.31.0 that meets one asks to be refreshed.
 - 1.30.0 (23 December) is the third of the four: "Enter a book by hand" takes the same steps as a scanned book; the kind-of-work buttons are gone, and the date rule is one line with "Unusual case?" beside it and a note when a date is later than the author's death; and works with no author are pointed out, with "One author for every work without one" (three decisions of 23 December at the end of `docs/decisions/screens.md`, one in `book-data.md`).
 - 1.29.0 (23 December) is the second of the four: a tag, category or place can be deleted; a shelf can be renamed, moved or deleted from its own page, its case and shelf together; and what was paid stands beside what a book is worth, on the Value page and the book page (two decisions of 23 December at the end of `docs/decisions/screens.md`).
@@ -37,12 +37,22 @@ Last brought up to date on 24 December 2026 (after 1.34.0).
 - [ ] **After 1.30.0**: give the 86 works with no author theirs, once per book: open the book, "Edit the works" under its contents, type the name in "One author for every work without one", Save. The books: *Candide* (6 works), *The Plague…* (5), *Sanditon* (27), *The Divine Comedy* (3), *Agnes Grey & The Tenant* (2), and two volumes of Leo Tolstoy (26 and 17). While in *Sanditon*, its pieces dated 1922, 1925 and 1933 carry their first printing; Jane Austen died in 1817, so the date wanted is when each was written.
 - [ ] **After 1.29.0**: the two living rooms are one since 23 December; one shelf (8 books) still has its case and shelf swapped. Library › Shelves › "Apartment › Living room › Top › R-Couch" › "Rename or move this shelf": Room "Living room", Case "R-Couch", Shelf "Top", Save.
 - [ ] **After 1.28.0**: his wife tries typing a new name in "Case" on her iPhone; only her phone can show whether that is cured.
+- [ ] **Montaigne's *Complete Works***: it lists one work called "."; type in its contents with the book in hand.
 - [ ] **The checking hour**: the workspace's `handoffs/CHECKING_HOUR.md` (the three known-set lists, the admin page). Send the answers by number in a new chat; that session corrects the lists, adds their `checked:` lines and releases the Greek tragedies list.
 - [ ] **Phone checks**: the ten in `DEVICE_CHECKS.md`, when convenient.
 - [ ] **The first real Zotero run**: `loci-zotero.cmd` with no `--collection`. It links books already in Zotero, filling only their empty fields.
 - [ ] **Shelve and scan**, one bookcase at a time. When a bookcase is ready, "Planning the shelves" on the admin page; record the arrangement only once the books are moved. With a few dozen books shelved: the shelf view review (13.0).
 - [ ] **On hold** (13 November): the full Logos import (`--full`), and new known-set lists (Loeb first).
 - **Deferred questions**, to explain at length with pros and cons when they come up: anonymous pieces in Zotero (Chicago puts the editor first); Google Books' branding terms (options: leave as is, recommended; use Google only as a last fallback and name it on the book; drop it).
+
+## Known and not fixed
+
+Small, from the bug hunt of 24 December 2026; fix one when it gets in the way.
+
+- A date taken off a line in the contents box stays on the work; it can be cleared under "Edit the works".
+- A category given while adding, for a work already held, is dropped.
+- A publisher and place swapped in Open Library's own record are taken as they are.
+- A title in sentence case that holds a capital keeps its small letters ("The Gospel according to John").
 
 ## Next tasks for a working session
 
