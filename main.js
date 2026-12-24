@@ -246,12 +246,17 @@ const actions = {
     return true;
   },
 
-  /** Keep the files of one image: thumbnail, detail image and (for our photos) master. */
+  /**
+   * Keep the files of one image: thumbnail, detail image and (for our photos) master.
+   * False when they could not be kept (the phone is full): the record must then not name the picture.
+   */
   async saveImageFiles(id, files) {
     try {
       await storage.savePicture(id, files);
+      return true;
     } catch (error) {
       showNote(error.message);
+      return false;
     }
   },
 
@@ -267,13 +272,17 @@ const actions = {
   async imageUrl(key) {
     if (!imageUrls.has(key)) {
       let blob = storage ? await storage.image(key) : null;
+      if (blob && !blob.size) blob = null; // an empty file, kept by a version before 1.32.0 for a picture over 1 MB
+      let isMissing = false; // GitHub answered that it has no such picture
       // Not on this device yet: fetch it from the data repository once, and keep it.
       const github = !blob && navigator.onLine ? await syncConnection() : null;
       if (github) {
         const [id, size] = key.split('/');
-        blob = await github.image(`images/${size}/${id}.jpg`).catch(() => null);
+        blob = await github.image(`images/${size}/${id}.jpg`).catch(error => { isMissing = error.status === 404; return null; });
         if (blob) await storage.saveImage(key, blob).catch(() => {});
       }
+      // A picture not fetched for want of a connection is asked for again the next time it is shown.
+      if (!blob && !isMissing) return null;
       imageUrls.set(key, blob ? URL.createObjectURL(blob) : null);
     }
     return imageUrls.get(key);
@@ -337,9 +346,13 @@ const actions = {
     if (views.some((view, i) => view !== state.settings.views[i])) await actions.saveSettings({ views }, { redraw: false });
   },
 
-  /** Change some fields of an edition, as from the cite toggle. */
-  async saveEdition(id, changes) {
+  /**
+   * Change some fields of an edition, as from the cite toggle. `change` is the new values, or a
+   * function that makes them from the edition as it is now, which a sync may have changed since it was drawn.
+   */
+  async saveEdition(id, change) {
     let record = state.records.get(id);
+    const changes = typeof change === 'function' ? change(record) : change;
     for (const [name, value] of Object.entries(changes)) record = withField(record, name, value, now());
     if (await actions.saveRecords([record])) render();
   },
@@ -430,7 +443,8 @@ function syncSoon() {
 
 async function showUnsent() {
   if (!storage) return;
-  state.unsent = (await storage.outbox()).length;
+  // Pictures and settings wait too: "everything is sent" must be true of them as well.
+  state.unsent = (await storage.outbox()).length + ((await storage.meta('imageOutbox')) || []).length + ((await storage.meta('settingsUnsent')) ? 1 : 0);
   const badge = document.getElementById('syncBadge');
   badge.textContent = syncing ? 'Syncing…' : `${state.unsent} unsent`;
   badge.hidden = !syncing && !state.unsent;
@@ -632,7 +646,11 @@ function registerServiceWorker() {
     }
   });
   navigator.serviceWorker.register('sw.js').then(registration => {
-    const offer = worker => showNote('New version', 'Reload', () => worker.postMessage('activate'));
+    // Reloading empties a half-filled form, so it asks first, and is offered again after a "no".
+    const offer = worker => showNote('New version', 'Reload', () => {
+      if (mayLeave()) worker.postMessage('activate');
+      else offer(worker);
+    });
     if (registration.waiting && navigator.serviceWorker.controller) offer(registration.waiting);
     registration.addEventListener('updatefound', () => {
       const worker = registration.installing;
@@ -643,9 +661,11 @@ function registerServiceWorker() {
   }).catch(error => {
     state.storageNote = `Offline use is not available in this browser (${error.message}).`;
   });
+  // The first visit has the newest files already: only a new version taking over an old one reloads the page.
+  const hadVersion = Boolean(navigator.serviceWorker.controller);
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!reloading) { reloading = true; location.reload(); }
+    if (hadVersion && !reloading) { reloading = true; location.reload(); }
   });
 }
 

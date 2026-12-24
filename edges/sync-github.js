@@ -100,7 +100,9 @@ function plainError(status, response, what) {
  *   repo: "owner/name"; key: this device's fine-grained key
  */
 export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch }) {
-  async function call(method, path, body, what, accept = 'application/vnd.github+json') {
+  // readAs: 'json' for GitHub's own answers; 'text' or 'blob' for a file's content as it is.
+  async function call(method, path, body, what, readAs = 'json') {
+    const accept = readAs === 'json' ? 'application/vnd.github+json' : 'application/vnd.github.raw+json';
     let response;
     try {
       response = await fetchFn(`${API}/repos/${repo}${path}`, {
@@ -116,7 +118,7 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
       error.status = response.status;
       throw error;
     }
-    return accept.includes('raw') ? response.text() : response.json();
+    return response[readAs]();
   }
 
   /** The current commit and every file's fingerprint. */
@@ -162,7 +164,7 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
   // A JSON file other than a record (catalog.json, settings.json), or null
   // when it does not parse, with its path put on `unreadable`.
   async function downloadJson(path, commit, what, unreadable) {
-    const text = await call('GET', `/contents/${path}?ref=${commit}`, null, what, 'application/vnd.github.raw+json');
+    const text = await call('GET', `/contents/${path}?ref=${commit}`, null, what, 'text');
     try {
       return JSON.parse(text);
     } catch {
@@ -293,9 +295,8 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
 
     /** Download one image file (thumbnail or detail) as a Blob. */
     async image(path) {
-      const answer = await call('GET', `/contents/${path}`, null, `downloading ${path}`);
-      const bytes = Uint8Array.from(atob(answer.content.replace(/\n/g, '')), c => c.charCodeAt(0));
-      return new Blob([bytes], { type: 'image/jpeg' });
+      // Asked for as it is: inside JSON, GitHub leaves out the content of a file over 1 MB (a wide contents photo).
+      return new Blob([await call('GET', `/contents/${path}`, null, `downloading ${path}`, 'blob')], { type: 'image/jpeg' });
     },
   };
 }

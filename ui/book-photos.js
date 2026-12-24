@@ -45,17 +45,19 @@ export function wirePictures(slot, entry, actions) {
     const files = await editPhoto(file, kind, { heightHint: `~${Math.round(size.height.mm / 10)} cm · ${size.height.source}` });
     if (!files) return;
     const id = actions.newId();
-    await actions.saveImageFiles(id, files);
-    const changes = { images: withNewImage(edition.images, imageEntry(id, kind, 'photo', files, true)) };
-    // A height typed in the spine editor was measured, and wins over any other (DATA_FORMAT.md, "Edition").
-    if (kind === 'spine' && files.height) Object.assign(changes, { height: files.height, heightSource: 'measured' });
-    await actions.saveEdition(edition.id, changes);
+    if (!(await actions.saveImageFiles(id, files))) return;
+    // Added to the pictures the book has now: the other phone's may have come while the photo was taken.
+    await actions.saveEdition(edition.id, now => ({
+      images: withNewImage(now.images, imageEntry(id, kind, 'photo', files, true)),
+      // A height typed in the spine editor was measured, and wins over any other (DATA_FORMAT.md, "Edition").
+      ...(kind === 'spine' && files.height ? { height: files.height, heightSource: 'measured' } : {}),
+    }));
   });
   slot.addEventListener('click', async event => {
     const button = event.target.closest('[data-action="remove-photo"]');
     if (!button) return;
     const kind = button.dataset.value;
     if (!confirm(`Remove the ${kind} picture from this book? It can be taken again at any time.`)) return;
-    await actions.saveEdition(edition.id, { images: edition.images.filter(image => image.kind !== kind) });
+    await actions.saveEdition(edition.id, now => ({ images: now.images.filter(image => image.kind !== kind) }));
   });
 }

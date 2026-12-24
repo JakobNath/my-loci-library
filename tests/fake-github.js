@@ -66,7 +66,9 @@ export function fakeGitHub({ key = 'test-key' } = {}) {
     if (method === 'GET' && (match = path.match(/^\/contents\/([^?]+)/))) {
       const bytes = blobs.get(filesAtHead().get(match[1]));
       if (!bytes) return answer(404, { message: 'Not Found' });
-      return options.headers.Accept.includes('raw') ? answer(200, bytes.toString('utf8')) : answer(200, { content: bytes.toString('base64') });
+      // As GitHub does: a file over 1 MB comes only as it is, never inside JSON.
+      return options.headers.Accept.includes('raw') ? { ...answer(200, bytes.toString('utf8')), blob: async () => new Blob([bytes]) }
+        : answer(200, { content: bytes.length > 1024 * 1024 ? '' : bytes.toString('base64') });
     }
     if (method === 'POST' && path === '/git/blobs') return answer(201, { sha: storeBlob(Buffer.from(body.content, 'base64')) });
     if (method === 'POST' && path === '/git/trees') {

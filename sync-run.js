@@ -132,12 +132,12 @@ async function base64Of(blob) {
   return btoa(text);
 }
 
-// Physical books' thumbnails are kept on every device, so the grid works
-// offline (PLAN.md, "Sync"); Logos thumbnails only once seen. Fetched a few
+// Physical books' thumbnails are kept on every device, covers and spines, so
+// the grid and the shelves work offline (PLAN.md, "Sync"); Logos thumbnails only once seen. Fetched a few
 // at a time after a sync, in the background.
 async function keepThumbnails(github, { state, storage }) {
   const keys = state.library.entries.filter(entry => !entry.isDigital)
-    .flatMap(entry => entry.edition.images.filter(image => image.kind === 'cover' && !image.waiting).map(image => `${image.id}/thumb`));
+    .flatMap(entry => entry.edition.images.filter(image => image.kind !== 'contents' && !image.waiting).map(image => `${image.id}/thumb`));
   const queue = [];
   for (const key of keys) if (!(await storage.image(key))) queue.push(key);
   const worker = async () => {

@@ -279,12 +279,13 @@ export function render(container, state, actions) {
       box.hidden = false;
       return;
     }
-    const cover = !existing && draft && draft.cover;
-    const imageId = cover ? actions.newId() : null;
+    const found = !existing && draft && draft.cover;
+    const imageId = found ? actions.newId() : null;
+    // The picture first, so the wish never names one this phone had no room for.
+    const cover = found && (!found.files || await actions.saveImageFiles(imageId, found.files)) ? found : null;
     if (!existing && draft && draft.others) record.contributors = [...draft.others, ...record.contributors];
     const saved = cover ? { ...record, images: [{ id: imageId, kind: 'cover', source: cover.source, color: cover.files ? cover.files.color : null, ratio: cover.files ? cover.files.ratio : null, master: false, waiting: cover.waiting || null }] } : record;
     if (await actions.saveRecords([saved])) {
-      if (cover && cover.files) actions.saveImageFiles(imageId, cover.files);
       actions.setDraft('');
       editing = null;
       draft = null;

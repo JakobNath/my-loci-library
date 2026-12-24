@@ -1286,9 +1286,11 @@ export function render(container, state, actions) {
     // The shelf the book went to becomes the shelf being filled.
     if (book.location.length) actions.setBatchLocation(book.location);
     const shelfOrder = nextShelfOrder(book.location);
-    const records = result.records.map(record => (record.type === 'edition' ? withImages(record) : record.type === 'copy' ? { ...record, shelfOrder } : record));
+    let records = result.records.map(record => (record.type === 'edition' ? withImages(record) : record.type === 'copy' ? { ...record, shelfOrder } : record));
+    // The pictures first, so the book never names one this phone had no room for.
+    const kept = await Promise.all(book.imageFiles.map(([id, files]) => actions.saveImageFiles(id, files).then(isKept => (isKept ? id : null))));
+    records = records.map(record => (record.type === 'edition' ? { ...record, images: record.images.filter(image => kept.includes(image.id)) } : record));
     if (!(await actions.saveRecords(records, { soon: true }))) return;
-    for (const [id, files] of book.imageFiles) actions.saveImageFiles(id, files);
     // In a set, the next volume is suggested, and this one's answers are offered again.
     if (setInfo) keepSet({ ...setInfo, nextVolume: nextVolumeLabel(found.volume), last: { language: book.language, category: book.category, tags: book.tags } });
     finishBook(found.title);

@@ -46,7 +46,9 @@ function spineHtml(entry, copy, related, arrange) {
   if (spine) {
     // A spine photo: its own shape gives its width at the book's height.
     const photoWidth = Math.max(6, Math.round(height * (spine.ratio || size.thickness.mm / size.height.mm)));
+    // The title stands behind the photo, and shows while it loads or when this phone does not have it.
     return `<a class="spine has-photo${picked}" href="#/book/${escapeHtml(entry.id)}"${arrangeHtml} title="${escapeHtml(shownTitle(entry.edition))}" style="width:${photoWidth}px;height:${height}px">`
+      + `<span class="spine-box" style="top:5%;bottom:5%">${letteringHtml(entry.edition.title, photoWidth, height * 0.9 - 4, 11, '')}</span>`
       + `<img data-image="${escapeHtml(spine.id)}/thumb" alt=""></a>`;
   }
   const foot = entry.edition.volume || entry.edition.seriesNumber || (entry.authors[0] && entry.authors[0].name.split(' ').pop()) || '';
