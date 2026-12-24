@@ -22,6 +22,7 @@ const state = {
   device: readDeviceSettings(),
   settings: SHARED_DEFAULTS,
   route: { name: 'library', id: '' },
+  cameFrom: null, // the screen this one was opened from, { hash, name }, for its way back (ui/pieces.js, backHtml)
   query: '',
   storageNote: '',
   backupStatus: null, // backup-status.json from the laptop's loci-backup, once synced
@@ -59,20 +60,24 @@ function loadScreenStyles() {
 
 function screenLoadedWhenOpened(load) {
   let loaded = null; // once loaded, the screen is drawn at once, so a sync's redraw neither flickers nor loses the place
-  return (container, current, given) => {
+  const draw = (container, current, given) => {
     if (loaded) return loaded.render(container, current, given);
     let stop = () => {};
     let left = false;
     container.innerHTML = '<p class="empty">Opening…</p>';
     Promise.all([load(), loadScreenStyles()]).then(([screenModule]) => {
       loaded = screenModule;
-      if (!left) stop = screenModule.render(container, current, given) || stop;
+      if (left) return;
+      stop = screenModule.render(container, current, given) || stop;
+      scrollTo(0, keptScroll); // there was nothing to scroll while it loaded
     }).catch(error => {
       container.innerHTML = '';
       showNote(`This screen could not be loaded (${error.message}). Check the connection once; after that it works offline.`);
     });
     return () => { left = true; stop(); };
   };
+  draw.preload = async () => { [loaded] = await Promise.all([load(), loadScreenStyles()]); };
+  return draw;
 }
 const renderAddScreen = screenLoadedWhenOpened(() => import('./ui/add.js'));
 const renderEditScreen = screenLoadedWhenOpened(() => import('./ui/edit.js'));
@@ -105,15 +110,20 @@ function readRoute() {
 const TABS = [['', 'library', 'Library'], ['wishlist', 'wishlist', 'Wishlist'], ['add', 'add', 'Add'], ['settings', 'settings', 'Settings']];
 
 function tabsHtml(current) {
-  const section = current === 'book' || current === 'shelves' || current === 'shelf' ? '' : current === 'edit' || current === 'new' ? 'add' : current === 'value' ? 'settings' : current;
+  const section = ['book', 'edit', 'set', 'shelves', 'shelf'].includes(current) ? '' : current === 'new' ? 'wishlist' : current === 'value' ? 'settings' : current;
   return TABS.map(([name, icon, label]) => `<a class="tab${name === 'add' ? ' tab-add' : ''}${name === section ? ' is-on' : ''}" href="#/${name}"${name === section ? ' aria-current="page"' : ''}>${iconHtml(icon)}<span>${escapeHtml(label)}</span></a>`).join('');
 }
 
 // ---------- drawing ----------
 
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
+
 function applyTheme() {
   if (state.device.theme === 'device') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.device.theme;
+  // The phone's status bar takes the color of the top bar, which differs in light and dark.
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--bar-bg').trim();
+  document.querySelector('meta[name="theme-color"]').content = color;
 }
 
 /** Draw the current screen (or search results while the search box has text). */
@@ -152,9 +162,15 @@ screen.addEventListener('submit', () => { isBeingTyped = false; }, true);
 
 // A note with a button ("New version · Reload") stays until its button is
 // pressed. A plain note shows for a few seconds, longer when it is long, and
-// then gives the place back to a waiting note with a button.
+// then gives the place back to a waiting note with a button. So does one whose
+// button is only an offer (passing: "Moved to the trash · Undo").
 let noteTimer = null;
 let waitingNote = null;
+
+function hideNote() {
+  if (waitingNote) drawNote(...waitingNote);
+  else note.hidden = true;
+}
 
 function drawNote(text, buttonLabel, onButton) {
   const buttonHtml = buttonLabel ? `<button type="button">${escapeHtml(buttonLabel)}</button>` : '';
@@ -163,15 +179,17 @@ function drawNote(text, buttonLabel, onButton) {
   if (onButton) note.querySelector('button').onclick = () => { waitingNote = null; onButton(); };
 }
 
-function showNote(text, buttonLabel, onButton) {
+function showNote(text, buttonLabel, onButton, { passing = false } = {}) {
   clearTimeout(noteTimer);
-  drawNote(text, buttonLabel, onButton);
-  if (onButton) { waitingNote = [text, buttonLabel, onButton]; return; }
-  const readingTime = Math.max(4000, text.length * 60); // about 60 ms a letter, so a long message can be read
-  noteTimer = setTimeout(() => {
-    if (waitingNote) drawNote(...waitingNote);
-    else note.hidden = true;
-  }, readingTime);
+  if (onButton && !passing) {
+    waitingNote = [text, buttonLabel, onButton];
+    drawNote(...waitingNote);
+    return;
+  }
+  drawNote(text, buttonLabel);
+  if (onButton) note.querySelector('button').onclick = () => { clearTimeout(noteTimer); hideNote(); onButton(); };
+  const readingTime = Math.max(onButton ? 8000 : 4000, text.length * 60); // about 60 ms a letter, so a long message can be read
+  noteTimer = setTimeout(hideNote, readingTime);
 }
 
 // A failure no screen caught is still said, never dropped (CODE_STYLE.md, "Never fail silently").
@@ -383,6 +401,7 @@ const actions = {
   showNote,
   loadScreenStyles,
   go(hash) {
+    keepPlace();
     location.hash = hash;
   },
 
@@ -392,8 +411,9 @@ const actions = {
    * usually), otherwise put `hash` in the form's place in the history.
    */
   leaveForm(hash) {
-    if (history.state && history.state.from === hash) history.back();
-    else location.replace(hash);
+    if (history.state && history.state.from === hash) { history.back(); return; }
+    replacedName = (history.state && history.state.fromName) || '';
+    location.replace(hash);
   },
 };
 
@@ -457,7 +477,11 @@ async function showUnsent() {
   // Pictures and settings wait too: "everything is sent" must be true of them as well.
   state.unsent = (await storage.outbox()).length + ((await storage.meta('imageOutbox')) || []).length + ((await storage.meta('settingsUnsent')) ? 1 : 0);
   const badge = document.getElementById('syncBadge');
-  badge.textContent = syncing ? 'Syncing…' : `${state.unsent} unsent`;
+  // A phone shows only the arrow and the number, so the search box beside it hardly moves.
+  badge.innerHTML = syncing ? '<span aria-hidden="true">↻</span><span class="sync-word">Syncing…</span>'
+    : `<span aria-hidden="true">↑</span>${escapeHtml(String(state.unsent))}<span class="sync-word">unsent</span>`;
+  badge.title = syncing ? 'Syncing with GitHub' : `${state.unsent} changes waiting to be sent`;
+  badge.classList.toggle('is-syncing', syncing);
   badge.hidden = !syncing && !state.unsent;
 }
 
@@ -542,6 +566,9 @@ const mayLeave = () => !draftNote || confirm(`${draftNote}\n\nLeave this screen 
 
 let scrollBeforeSearch = 0; // how far down the screen was when a search began
 let libraryScroll = 0; // how far down the Library was, to return there after looking at a book
+let keptScroll = 0; // how far down the screen just opened is to be shown
+let replacedName = null; // the way back of a form just saved, which the screen put in its place takes over (leaveForm)
+history.scrollRestoration = 'manual'; // the screens are drawn after the address changes, so the app puts each back itself
 
 addEventListener('hashchange', () => {
   if (isGoingBack) { isGoingBack = false; return; }
@@ -554,16 +581,40 @@ addEventListener('hashchange', () => {
   draftNote = '';
   // A screen reached by a tap, not by Back or Forward, is a new place in the
   // browser's history with nothing kept in it yet: note where it was opened from (leaveForm).
-  if (history.state === null) history.replaceState({ from: shownHash }, '');
+  const isNew = history.state === null;
+  if (isNew) history.replaceState({ from: shownHash, fromName: replacedName ?? nameOfShown() }, '');
+  replacedName = null;
   shownHash = location.hash;
   if (takeSetupLink()) return;
   if (state.route.name === '' && !state.query) libraryScroll = scrollY;
   state.route = readRoute();
-  state.query = '';
-  search.value = '';
+  state.cameFrom = cameFrom();
+  // Back to a search shows its results again, and back to any screen the part of it that was read.
+  state.query = history.state.query || '';
+  search.value = state.query;
   render();
-  scrollTo(0, state.route.name === '' ? libraryScroll : 0);
+  screen.firstElementChild.classList.add(isNew ? 'is-entering' : 'is-returning');
+  keptScroll = !isNew ? history.state.scroll || 0 : state.route.name === '' ? libraryScroll : 0;
+  scrollTo(0, keptScroll);
 });
+
+// Where a screen was left, noted in its own place in the browser's history just before another is opened.
+function keepPlace() {
+  history.replaceState({ ...history.state, query: state.query, scroll: scrollY }, '');
+}
+
+// The shown screen's name, for the way back to it from the next one.
+const SCREEN_NAMES = { '': 'Library', shelves: 'Shelves', shelf: 'Shelf', wishlist: 'Wishlist', settings: 'Settings', value: 'Value' };
+function nameOfShown() {
+  if (state.query.trim()) return 'Search';
+  const { name, id } = state.route;
+  const titled = state.records.get(id);
+  return ['book', 'set'].includes(name) && titled ? titled.title : SCREEN_NAMES[name] || '';
+}
+function cameFrom() {
+  const { from, fromName } = history.state || {};
+  return fromName ? { hash: from || '#/', name: fromName } : null;
+}
 
 // The search box is never redrawn while typing; only the results below it
 // are. A search takes a few milliseconds, so it runs on every keystroke.
@@ -583,16 +634,32 @@ search.addEventListener('input', () => {
 // changes nothing by itself: the search is closed and the screen drawn.
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="#"]');
-  if (!link || !state.query || link.getAttribute('href') !== (location.hash || '#/')) return;
+  if (!link) return;
+  keepPlace();
+  const address = link.getAttribute('href');
+  const isHere = address === (location.hash || '#/');
+  // The way back is a step back, so going back and forth leaves no trail to be undone one by one.
+  if (link.matches('.back') && !isHere && history.state.from !== undefined && address === (history.state.from || '#/')) {
+    event.preventDefault();
+    history.back();
+    return;
+  }
+  // The tab of the screen already shown goes to its top, as phones do.
+  if (isHere && !state.query && link.matches('.tab')) scrollTo({ top: 0, behavior: 'smooth' });
+  if (!state.query || !isHere) return;
   state.query = '';
   search.value = '';
   render();
   scrollTo(0, 0);
 });
 
+// The keyboard's Search key puts the keyboard away: the results are there already.
+search.addEventListener('keydown', event => { if (event.key === 'Enter') search.blur(); });
+
 async function start() {
   document.getElementById('brandMark').innerHTML = LOGO_HTML;
   state.route = readRoute();
+  state.cameFrom = cameFrom();
   try {
     storage = await openStorage();
     const records = await storage.allRecords();
@@ -624,6 +691,8 @@ async function start() {
   });
   registerServiceWorker();
   showUnsent();
+  // The other screens, read once the first has settled, so each opens at once when it is tapped.
+  setTimeout(() => { for (const draw of Object.values(ROUTES)) if (draw.preload) draw.preload().catch(() => {}); }, 2500); // without a connection they are read when opened, which says so
   if (!takeSetupLink()) syncNow();
   remindAboutArchive();
 }

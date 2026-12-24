@@ -91,8 +91,9 @@ export function render(container, state, actions) {
         <button class="btn" type="submit">Look up</button></form>
       <p class="preview" data-shelf></p>
       <div data-set></div>
-      <p class="preview" data-other-ways><button type="button" class="link" data-action="by-hand">Enter a book by hand instead</button>
-        · <button type="button" class="link" data-action="start-set">Add a set of volumes</button></p>
+      <div class="menu" data-other-ways>
+        <button type="button" class="menu-row" data-action="by-hand"><span>Enter a book by hand</span><span class="page-meta">For one with no barcode, or not found online</span></button>
+        <button type="button" class="menu-row" data-action="start-set"><span>Add a set of volumes</span><span class="page-meta">What they share is given once</span></button></div>
       <div id="added"></div>
     </div>
     <div id="step" hidden></div>`;
@@ -161,6 +162,20 @@ export function render(container, state, actions) {
     stepArea.innerHTML = `<p class="empty">${escapeHtml(text)}</p>`;
   }
 
+  // While the sources are asked, which can take some seconds: what is happening, and a way out. An answer
+  // to a question given up since (`mine` is no longer the newest) is not used.
+  let newestQuestion = 0;
+  function showWaiting(text) {
+    showMessage('');
+    stepArea.innerHTML = `<div class="waiting" role="status"><span class="spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p>
+      <button type="button" class="btn" data-action="give-up">Cancel</button></div>`;
+    stepArea.onclick = event => {
+      if (!event.target.closest('[data-action="give-up"]')) return;
+      newestQuestion++;
+      finishBook();
+    };
+  }
+
   async function findBook(text) {
     const isbn = isbnInText(text) || isbn13(text);
     // Ten or thirteen digits with a slip in them are no title to search for, and an
@@ -171,9 +186,11 @@ export function render(container, state, actions) {
     }
     if (isbn && isBookBarcode(isbn)) return lookUpIsbn(isbn);
     if (!text.trim()) return;
-    showMessage('Searching Open Library…');
+    const mine = ++newestQuestion;
+    showWaiting('Searching Open Library…');
     try {
       const candidates = await searchOpenLibrary(text);
+      if (mine !== newestQuestion) return;
       const listHtml = candidates.map((candidate, i) => choiceHtml('pick', candidate.title, [candidate.authors.slice(0, 2).join(', '), [candidate.publisher, candidate.year].filter(Boolean).join(', ')].filter(Boolean).join(' · '), String(i))).join('');
       stepArea.innerHTML = `<h2 class="step-title">Which book?</h2><p class="step-hint">${escapeHtml(`${candidates.length ? 'Matches' : 'Nothing found'} on Open Library for "${text}".`)}</p>
         <div class="choices">${listHtml}${choiceHtml('pick', 'None of these', 'Enter it by hand', 'none')}</div>${backHtml()}`;
@@ -188,6 +205,7 @@ export function render(container, state, actions) {
         else startBook({ title: candidate.title, authors: candidate.authors, publisher: candidate.publisher }, NO_WORK);
       };
     } catch (error) {
+      if (mine !== newestQuestion) return;
       showMessage(`${error.message} The book can still be entered by hand.`);
       setTimeout(() => startBook({ title: text.trim() }, NO_WORK), 1500);
     }
@@ -196,13 +214,15 @@ export function render(container, state, actions) {
   async function lookUpIsbn(isbn) {
     if (scanner) scanner.pause();
     lastIsbn = isbn;
+    const mine = ++newestQuestion;
     // An ISBN a whole known set shares (Great Books) names no one edition: the volumes held are shown in "Which volume?" instead.
     const sharedBySet = knownSets.some(set => set.isbns.includes(isbn));
     let duplicates = sharedBySet ? [] : editionsWithIsbn(isbn, state.library.entries);
     // The other phone may have trashed it since this one last synced: catch up before saying it is held.
     if (duplicates.length && navigator.onLine) {
-      showMessage('Checking for changes from your other devices…');
+      showWaiting('Checking for changes from your other devices…');
       await actions.catchUp();
+      if (mine !== newestQuestion) return;
       duplicates = editionsWithIsbn(isbn, state.library.entries);
     }
     if (duplicates.length) return askAboutDuplicate(duplicates[0]);
@@ -221,19 +241,22 @@ export function render(container, state, actions) {
     if (lookups.openLibrary !== false) asking.push(ask(() => lookUpOpenLibrary(isbn, fetch, workSearch), 'Open Library'));
     if (lookups.hathiTrust !== false) asking.push(ask(() => lookUpHathiTrust(isbn), 'HathiTrust'));
     if (lookups.googleBooks !== false && key) asking.push(ask(() => lookUpGoogleBooks(isbn, key), 'Google Books'));
-    showMessage(`Looking up ISBN ${isbn}…`);
+    showWaiting(`Looking up ISBN ${isbn}…`);
     const answers = await Promise.all(asking);
+    if (mine !== newestQuestion) return;
     let found = withLibraryContents(mergeFound(answers.map(answer => answer.found)), answers.map(answer => answer.found));
     // Without a key Google Books mostly refuses, so it is asked only when Open Library lacks something.
     if (!key && (!found || !found.authors.length || !found.publisher) && lookups.googleBooks !== false) {
-      showMessage(found ? 'Some details are missing; asking Google Books too…' : `Not on Open Library; trying Google Books…`);
+      showWaiting(found ? 'Some details are missing; asking Google Books too…' : `Not on Open Library; trying Google Books…`);
       answers.push(await ask(() => lookUpGoogleBooks(isbn, ''), 'Google Books'));
+      if (mine !== newestQuestion) return;
       found = withLibraryContents(mergeFound(answers.map(answer => answer.found)), answers.map(answer => answer.found));
     }
     // Translators, editors and publishers the records list as authors are put in their place (core/people.js).
     const known = [...state.library.authorsById.values()].map(author => author.name);
     const workFound = await work;
     found = tidyPeople(found, { search: await workSearch, work: workFound, known });
+    if (mine !== newestQuestion) return;
     // The work's author is named as the book's authors now are, so its lifetime is still offered as theirs.
     const namedWork = workFound.author ? { ...workFound, author: { ...workFound.author, name: authorName(workFound.author.name, { work: workFound, known }) } } : workFound;
     // A library record naming more of the book's authors (Marx and Engels for the Reader) adds them.
@@ -675,7 +698,7 @@ export function render(container, state, actions) {
       <div class="found">${coverHtml}<div><p class="found-title">${escapeHtml(found.title)}</p><p class="found-sub">${escapeHtml(found.subtitle)}</p>
         <p class="found-meta">${detailsHtml}</p><p class="found-meta">${peopleHtml}</p></div></div>
       ${silentHtml}${loebHtml}${missing.length ? `<p class="step-hint is-missing">${escapeHtml(`Missing online: ${missing.join(', ')}. ${missingText}`)}${earlyHtml}</p>` : ''}
-      <div class="choices">${choiceHtml('yes', 'Yes, this is it')}${book.contentsOffered ? '' : choiceHtml('several', 'Yes, and it holds several works', 'Collected works or an anthology: list them next')}${choiceHtml('fix', 'Fix details', noAuthor ? 'Add the author' : 'Correct the title, authors, editors or translators')}
+      <div class="choices">${choiceHtml('yes', 'Yes, this is it', '', '', true)}${book.contentsOffered ? '' : choiceHtml('several', 'Yes, and it holds several works', 'Collected works or an anthology: list them next')}${choiceHtml('fix', 'Fix details', noAuthor ? 'Add the author' : 'Correct the title, authors, editors or translators')}
         ${choiceHtml('back', 'Wrong book', 'Back to scanning')}</div>`;
   }
 
@@ -969,12 +992,12 @@ export function render(container, state, actions) {
     const photoButtonHtml = label => photoButtonsHtml('cover', label);
     if (book.photos.cover) {
       return `<h2 class="step-title">Your cover photo</h2><div class="found"><img class="step-cover" src="${attr(book.photos.cover.preview)}" alt=""></div>
-        <div class="choices">${choiceHtml('next', 'Use this photo')}${photoButtonHtml('Take it again')}</div>${backHtml()}`;
+        <div class="choices">${choiceHtml('next', 'Use this photo', '', '', true)}${photoButtonHtml('Take it again')}</div>${backHtml()}`;
     }
     if (cover.state === 'checking') return `<h2 class="step-title">Cover</h2><p class="step-hint">Looking for the cover online…</p><div class="choices">${photoButtonHtml('Take a photo instead')}</div>${backHtml()}`;
     if (cover.state === 'found') {
       return `<h2 class="step-title">Use this cover?</h2><p class="step-hint">Found on Open Library. Check it matches the book in your hand.</p><div class="found"><img class="step-cover is-large" src="${attr(cover.preview)}" alt=""></div>
-        <div class="choices">${choiceHtml('next', 'Yes, use it')}${photoButtonHtml('No, take my own photo')}</div>${backHtml()}`;
+        <div class="choices">${choiceHtml('next', 'Yes, use it', '', '', true)}${photoButtonHtml('No, take my own photo')}</div>${backHtml()}`;
     }
     return `<h2 class="step-title">${escapeHtml(book.byHand ? 'Add a cover photo?' : 'No cover found online')}</h2>
       <p class="step-hint">${escapeHtml(cover.tooSmall ? 'The one online is too small to look sharp.' : 'Take a photo of the front, so the book has its own cover.')}</p>

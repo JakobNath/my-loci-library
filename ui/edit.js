@@ -9,7 +9,7 @@ import { parseDating, formatYearRange, formatWorkDate, opinionsOf, revisedDating
 import { contentsLine, parseContentsLines, typedNames } from '../core/contents.js';
 import { recordsFromForm, formFromWish } from '../core/entry.js';
 import { STATUSES, ROLES, withField } from '../core/records.js';
-import { trashBook, trashRecord } from '../core/trash.js';
+import { trashBook, trashRecord, restoreBook } from '../core/trash.js';
 import { iconHtml } from './icons.js';
 import { helpHtml, toggleHelp } from './field-help.js';
 import { fillImages } from './images.js';
@@ -142,7 +142,7 @@ export function render(container, state, actions) {
   const valueHint = !set ? '' : set.valueAsSet ? `Not counted: ${set.title} is valued as a whole set` : `Leave empty if bought with ${set.title}`;
   container.innerHTML = `${backHtml}
     <div class="page-head"><h1 class="page-title">${titleHtml}</h1><p class="page-meta">Fill in what you know; everything but the title can wait.</p></div>
-    <form class="form" novalidate>
+    <form class="form" id="book-form" novalidate>
       <div class="problems" hidden></div>
       <fieldset><legend>Book</legend>
         ${fieldHtml('Title', 'title', edition.title, { wide: true })}
@@ -185,8 +185,9 @@ export function render(container, state, actions) {
         <label class="check"><input type="checkbox" name="markings"${copy.markings ? ' checked' : ''}> Writing or markings when acquired</label>
         <label class="field">Notes<textarea name="notes" rows="4">${escapeHtml(copy.notes)}</textarea></label>
       </fieldset>
-      <div class="actions"><button class="btn btn-primary" type="submit">Save</button>${trashHtml}</div>
-    </form>`;
+      ${trashHtml ? `<div class="actions">${trashHtml}</div>` : ''}
+    </form>
+    <div class="form-save"><button class="btn btn-primary btn-big" type="submit" form="book-form">Save</button></div>`;
 
   const form = container.querySelector('form');
   wireContentsBox(form);
@@ -291,7 +292,9 @@ export function render(container, state, actions) {
 async function moveToTrash(entry, state, actions) {
   if (await actions.saveRecords(trashBook(state.records, entry.id, actions.today(), actions.now()))) {
     actions.setDraft('');
-    actions.showNote('Moved to the trash. Settings › Trash brings it back.');
+    actions.showNote('Moved to the trash.', 'Undo', async () => {
+      if (await actions.saveRecords(restoreBook(state.records, entry.id, actions.now()))) actions.go(`#/book/${entry.id}`);
+    }, { passing: true });
     actions.leaveForm('#/');
   }
 }

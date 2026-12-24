@@ -49,3 +49,4 @@ Moved word for word from `HOW_IT_WORKS.md` on 10 November 2026, in their origina
   - **The one work in the meantime stands for the whole book**, under its title. When the works are listed it goes to the trash, as the first work of any book turned into a collection does, and they take its language, category and tags. A work already listed is changed, not replaced.
   - **Such a book is not "Needs an original date"**, and no original date is sent to Zotero for it: its works have dates, the collection has none.
   - A Logos book keeps the mark but is not listed, since "Needs details" is about physical books.
+- **The end of a shelf (2026-12-24, 1.33.0).** Copies without a shelf order stand last on their shelf, but a book added after them was given an order, and so stood before them. Whatever is put at the end of a shelf now first gives those before it an order, in the way they are shown (`endOfShelf` in `core/shelf-order.js`). Nothing in the format changed.

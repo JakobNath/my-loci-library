@@ -7,8 +7,7 @@
 
 import { escapeHtml } from '../core/html.js';
 import { valueRows, sortValueRows, valueSummary, VALUE_LEVELS, VALUE_SORTS } from '../core/value.js';
-import { iconHtml } from './icons.js';
-import { amountsHtml, moneyText } from './pieces.js';
+import { amountsHtml, moneyText, backHtml } from './pieces.js';
 import { showLongList } from './long-list.js';
 import { saveFile } from './save-file.js';
 
@@ -70,7 +69,7 @@ export function render(container, state, actions) {
     const listHtml = rows.length ? `<section class="block"><h2 class="block-title">Every book</h2>
       <p class="page-meta" id="value-sorts">Sorted by</p><div class="chips value-sorts" role="group" aria-labelledby="value-sorts">${chipsHtml('sort', Object.entries(VALUE_SORTS).map(([key, { label }]) => [key, label]), sort)}</div>
       <div data-rows></div></section>` : '';
-    container.innerHTML = `<a class="back" href="#/settings">${iconHtml('back')} Settings</a>
+    container.innerHTML = `${backHtml(state, '#/settings', 'Settings')}
     <div class="page-head"><h1 class="page-title">Value</h1></div>
     <section class="block"><h2 class="block-title">Books on the shelves</h2>${totalsHtml}
       <p class="page-meta">${escapeHtml(missingText(summary))}</p>

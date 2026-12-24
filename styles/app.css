@@ -7,6 +7,9 @@ html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar-h) + e
 body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-base)/1.45 var(--font-body); -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* A touch is answered by the thing touched (below), not by the browser's gray box, and at once. */
+a, button, label, summary, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
 .icon { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
@@ -26,7 +29,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-radius: var(--radius-pill); background: var(--search-bg); border: 1px solid var(--search-line); }
 .search:focus-within { border-color: var(--pop); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); }
-.sync-badge { flex: none; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--pop-soft); color: var(--pop-ink); font: 600 var(--fs-small) var(--font-ui); }
+.sync-badge { flex: none; display: inline-flex; gap: var(--space-1); padding: 4px 10px; border-radius: var(--radius-pill); background: var(--pop-soft); color: var(--pop-ink); font: 600 var(--fs-small) var(--font-ui); }
+.sync-word { display: none; }
 .tabs { position: fixed; inset: auto 0 0 0; z-index: 6; display: flex; justify-content: space-around;
   padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom)); background: var(--tabs-bg); border-top: 1px solid var(--line); }
 .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-1) 0; font: var(--fs-small)/1.2 var(--font-ui); color: var(--muted); }
@@ -34,10 +38,23 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tab.is-on { color: var(--accent-ink); }
 .tab-add .icon { color: var(--pop); }
 main { max-width: var(--page-max); margin: 0 auto; padding: var(--space-3) var(--space-3) calc(84px + env(safe-area-inset-bottom)); outline: none; }
-.note { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9; margin: 0;
-  display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill);
-  background: var(--ink); color: var(--bg); font: var(--fs-small) var(--font-ui); box-shadow: var(--shadow-cover); max-width: calc(100% - 32px); }
-.note button { border: 0; background: none; color: var(--pop); font-weight: 600; cursor: pointer; padding: 0; }
+.note { position: fixed; left: var(--space-4); right: var(--space-4); bottom: calc(var(--tabs-h) + var(--space-3) + env(safe-area-inset-bottom)); z-index: 9; margin: 0 auto;
+  width: fit-content; max-width: 480px; display: flex; gap: var(--space-4); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg);
+  background: var(--ink); color: var(--bg); font: var(--fs-small)/1.4 var(--font-ui); box-shadow: var(--shadow-cover-l); }
+.note button { flex: none; min-height: var(--tap); margin: calc(-1 * var(--space-3)) 0; padding: 0 var(--space-2); border: 0; background: none; color: var(--note-action); font-weight: 600; cursor: pointer; }
+
+/* Movement (tokens.css): a new screen rises a little as it comes, one gone back to only appears, a
+   picture that took a moment fades in, and whatever is pressed gives way under the finger. */
+.is-entering { animation: enter var(--calm) var(--ease); }
+.is-returning { animation: appear var(--calm) var(--ease); }
+.note { animation: rise var(--calm) var(--ease); }
+img.is-late { animation: appear var(--calm) var(--ease); }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+.btn, .chip, .tool-button, .choice-button, .segmented > *, .tab .icon, .tile .cover, .row { transition: transform var(--quick) var(--ease), background-color var(--quick), border-color var(--quick), color var(--quick); }
+.btn:active, .chip:active, .tool-button:active, .segmented > *:active, .choice-button:active, .tile:active .cover, .tab:active .icon { transform: scale(var(--press)); }
+.row:active, .menu-row:active, .back:active, .link:active { opacity: 0.7; }
 
 /* Headings, toolbar, chips, buttons */
 .page-head { margin: var(--space-2) 0 var(--space-3); }
@@ -64,6 +81,7 @@ main { max-width: var(--page-max); margin: 0 auto; padding: var(--space-3) var(-
 .tool-button { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); min-height: var(--tap); padding: 0 14px; border: 1px solid var(--line);
   border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font: 500 var(--fs-small)/1.2 var(--font-ui); cursor: pointer; }
 .tool-button .icon { width: 18px; height: 18px; }
+.tool-word { display: none; }
 .tool-button.is-on { border-color: var(--accent-ink); background: var(--accent-soft); color: var(--accent-ink); }
 .count-badge { min-width: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--pop-soft); color: var(--pop-ink); font: 600 12px/20px var(--font-ui); text-align: center; }
 select, .field input, .field textarea, .field select { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 7px 10px; color: var(--ink); }
@@ -76,7 +94,8 @@ select, .field input, .field textarea, .field select { border: 1px solid var(--l
 .badge-digital { background: var(--digital-bg); color: var(--digital-ink); }
 .badge-wish { background: var(--pop-soft); color: var(--pop-ink); }
 .badge-gone { background: var(--gone-bg); color: var(--gone-ink); }
-.back { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--accent-ink); font: var(--fs-small) var(--font-ui); margin-bottom: var(--space-3); }
+.back { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; min-height: var(--tap); margin: calc(-1 * var(--space-2)) 0 0 -4px; padding-right: var(--space-3); color: var(--accent-ink); font: 500 var(--fs-base) var(--font-ui); }
+.back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Covers drawn as tiles until a photo or online cover is saved */
 .cover { container-type: inline-size; position: relative; overflow: hidden; aspect-ratio: var(--cover-ratio); width: 100%;
@@ -136,7 +155,7 @@ select, .field input, .field textarea, .field select { border: 1px solid var(--l
 .banner { padding: var(--space-3); border-radius: var(--radius); background: var(--gone-bg); color: var(--gone-ink); font: 600 var(--fs-base) var(--font-ui); }
 .block { margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius-lg); padding: var(--space-4); }
 .block-title { margin: 0 0 var(--space-2); font: var(--h2-weight) var(--fs-h2)/1.25 var(--font-display); color: var(--accent-ink); }
-.facts { display: grid; grid-template-columns: minmax(7em, max-content) 1fr; gap: var(--space-1) var(--space-4); margin: 0; font-size: var(--fs-small); }
+.facts { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: var(--space-2) var(--space-4); margin: 0; font-size: var(--fs-small); }
 .facts dt { color: var(--muted); font-family: var(--font-ui); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .copy + .copy { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
@@ -178,7 +197,7 @@ select, .field input, .field textarea, .field select { border: 1px solid var(--l
 .spine-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; border-radius: 2px; box-shadow: var(--shadow-cover); }
 
 /* Wider screens */
-@media (min-width: 420px) { .brand-name { display: inline; } }
+@media (min-width: 420px) { .brand-name, .tool-word, .sync-word { display: inline; } }
 @media (min-width: 900px) {
   .app { display: grid; grid-template-columns: var(--side-w) 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
   .topbar { grid-column: 1 / -1; padding: var(--space-3) var(--space-5); gap: var(--space-4); }
@@ -204,3 +223,8 @@ select, .field input, .field textarea, .field select { border: 1px solid var(--l
 
 /* The book page's full-size view of the pictures is styled in screens.css,
    loaded when the cover is first tapped (ui/book.js). */
+
+/* Someone who asked their device for less movement gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

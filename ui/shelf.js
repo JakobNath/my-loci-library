@@ -13,6 +13,7 @@ import { locationProblem } from '../core/entry.js';
 import { iconHtml } from './icons.js';
 import { fillImages } from './images.js';
 import { fieldHtml } from './add-questions.js';
+import { backHtml } from './pieces.js';
 import { catalogNames, wireSuggestions } from './suggest.js';
 
 const SHELF_HEIGHT = 200; // pixels for a 26 cm book, roughly; taller books are capped
@@ -81,7 +82,7 @@ export function render(container, state, actions) {
     for (const copy of copies) counts.set(copy.location.join(' › '), (counts.get(copy.location.join(' › ')) || 0) + 1);
     const shelvesHtml = [...counts].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, count]) => `<a class="row" href="#/shelf/${encodeURIComponent(name)}"><span>${iconHtml('shelf')}</span>`
       + `<span class="row-main"><span class="row-title">${escapeHtml(name)}</span></span><span class="row-date">${count}</span></a>`).join('');
-    container.innerHTML = `<a class="back" href="#/">${iconHtml('back')} Library</a><div class="page-head"><h1 class="page-title">Shelves</h1></div>`
+    container.innerHTML = `${backHtml(state, '#/', 'Library')}<div class="page-head"><h1 class="page-title">Shelves</h1></div>`
       + `<div class="list shelf-names">${shelvesHtml || '<p class="empty">No books have a location yet.</p>'}</div>`
       + (shelvesHtml ? '<p class="page-meta">Open a shelf to rename, move or delete it. <a class="link" href="#/settings/lists/place">Rename a room or a whole place</a></p>' : '');
     return;
@@ -147,7 +148,7 @@ export function render(container, state, actions) {
     // An address kept from before a shelf was renamed leads to an empty shelf, where there is nothing to do.
     const toolsHtml = !here.length ? '' : moving ? moveFormHtml(from, hasShelvesInside(from))
       : `<div class="shelf-tools">${buttonsHtml}<p class="page-meta" role="status">${escapeHtml(hint)}</p></div>`;
-    container.innerHTML = `<a class="back" href="#/shelves">${iconHtml('back')} Shelves</a>`
+    container.innerHTML = backHtml(state, '#/shelves', 'Shelves')
       + `<div class="page-head"><h1 class="page-title">${escapeHtml(path)}</h1><p class="page-meta">${escapeHtml(booksText(here.length))}</p></div>`
       + toolsHtml
       + `<div class="shelf${arranging ? ' is-arranging' : ''}">${spinesHtml}</div>`;

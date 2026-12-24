@@ -31,9 +31,9 @@ export function fieldHtml(label, name, value, { missing = false, suggest = '', s
     + (hint ? `<span class="preview">${escapeHtml(hint)}</span>` : '') + `${helpParts.text}</label>`;
 }
 
-/** A big answer button: a main line and an optional smaller line under it. */
-export function choiceHtml(action, main, detail = '', value = '') {
-  return `<button type="button" class="choice-button" data-action="${action}" data-value="${attr(value)}"><span>${escapeHtml(main)}</span>`
+/** A big answer button: a main line and an optional smaller line under it. isMain: the answer most books get, filled in green. */
+export function choiceHtml(action, main, detail = '', value = '', isMain = false) {
+  return `<button type="button" class="choice-button${isMain ? ' is-main' : ''}" data-action="${action}" data-value="${attr(value)}"><span>${escapeHtml(main)}</span>`
     + (detail ? `<small>${escapeHtml(detail)}</small>` : '') + '</button>';
 }
 

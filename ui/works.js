@@ -85,7 +85,7 @@ export function render(container, state, actions) {
   container.innerHTML = `<a class="back" href="#/book/${escapeHtml(entry.id)}">${iconHtml('back')} Back to the book</a>
     <div class="page-head"><h1 class="page-title">Works in this book</h1>
       <p class="page-meta">${escapeHtml(`${entry.edition.title}: ${works.length} works. Fill in what you know; everything can wait. Each work is shared by every book that holds it.`)}</p></div>
-    <form class="form" novalidate>
+    <form class="form" id="works-form" novalidate>
       <div class="problems" hidden></div>
       <fieldset><legend>Same for all</legend>
         <p class="preview">Fills every work below whose own box is left empty.</p>
@@ -94,8 +94,9 @@ export function render(container, state, actions) {
         ${fieldHtml('Tags (separate with ,)', 'sameTags', '', 'tags', ',')}
       </fieldset>
       ${rowsHtml}
-      <div class="actions"><button class="btn btn-primary" type="submit">Save the works</button><a class="btn" href="#/edit/${escapeHtml(entry.id)}">Change the list of works</a></div>
-    </form>`;
+      <div class="actions"><a class="btn" href="#/edit/${escapeHtml(entry.id)}">Change the list of works</a></div>
+    </form>
+    <div class="form-save"><button class="btn btn-primary btn-big" type="submit" form="works-form">Save the works</button></div>`;
 
   const form = container.querySelector('form');
   wireSuggestions(form, catalogNames(state));

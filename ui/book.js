@@ -7,7 +7,7 @@ import { formatDating, formatWorkDate, workingDating, opinionsOf, revisedDating 
 import { countPages } from '../core/pages.js';
 import { missingDetails } from '../core/library.js';
 import { bindingText } from '../core/bindings.js';
-import { coverHtml, dateLineHtml, badgesHtml, amountsHtml, moneyText, COVER_RATIO } from './pieces.js';
+import { coverHtml, dateLineHtml, badgesHtml, amountsHtml, moneyText, backHtml, COVER_RATIO } from './pieces.js';
 import { iconHtml } from './icons.js';
 import { fillImages } from './images.js';
 
@@ -73,7 +73,7 @@ function copiesHtml(entry, currency) {
 export function render(container, state, actions) {
   const entry = state.library.entries.find(item => item.id === state.route.id);
   if (!entry) {
-    container.innerHTML = `<a class="back" href="#/">${iconHtml('back')} Library</a><p class="empty">This book is not in the catalog on this device.</p>`;
+    container.innerHTML = `${backHtml(state, '#/', 'Library')}<p class="empty">This book is not in the catalog on this device.</p>`;
     return;
   }
   const { edition } = entry;
@@ -133,7 +133,7 @@ export function render(container, state, actions) {
   const missingHtml = missing.length ? `<p class="muted">Still missing: ${escapeHtml(missing.join(', '))} · <a class="link" href="#/edit/${escapeHtml(edition.id)}">Edit</a></p>` : '';
   const whereHtml = place ? `<a class="detail-where" href="#/shelf/${encodeURIComponent(place)}">${iconHtml('shelf')}<span>${escapeHtml(place)}</span></a>` : '';
   container.innerHTML = `
-    <a class="back" href="#/">${iconHtml('back')} Library</a>
+    ${backHtml(state, '#/', 'Library')}
     <article class="detail">
       <div class="detail-cover"${coverLabelHtml}>${coverHtml(entry, 'l')}${spineHtml}</div>
       <div class="detail-body">

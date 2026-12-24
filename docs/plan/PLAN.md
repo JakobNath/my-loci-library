@@ -388,7 +388,7 @@ Settings stay short, and every setting must earn its place. The defaults are cho
 - Date style: AD/BC or CE/BCE.
 - Currency symbol.
 - Anthologies in shelf lists: once at the earliest date, or under each contained work.
-- Which empty fields batch-add prompts for (default: title, subtitle, author, original date, binding, publisher, edition year).
+- Which steps batch-add leaves out: the original date, the binding (default: neither). Everything else is always asked (24 December 2026).
 - Default sort for Library and Wishlist.
 - Lookup sources: Open Library, HathiTrust, Google Books and Wikidata, each on or off. Google Books may need a free API key per device; without one it can refuse requests, and the app carries on with Open Library and manual entry.
 - Lists: rename or merge categories, tags, series, bindings, materials, extras and locations; delete a category, tag or location (a book on a deleted shelf stays in the room or case above it); add a binding, material or extra to its list, or remove one no copy uses.

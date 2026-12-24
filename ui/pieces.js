@@ -3,9 +3,22 @@
 
 import { escapeHtml } from '../core/html.js';
 import { formatYearRange, formatDating, workingDating } from '../core/dating.js';
+import { iconHtml } from './icons.js';
 
 /** The shape of a cover slot, width over height (--cover-ratio in styles/tokens.css). */
 export const COVER_RATIO = 2 / 3;
+
+/**
+ * The way back at the top of a screen: to the screen it was opened from, by
+ * its name ("‹ Search", "‹ Anna Karenina"), else to the one given.
+ * @param {{ cameFrom: { hash: string, name: string }|null }} state
+ * @param {string} hash where it leads when the app was opened at this very screen
+ * @param {string} name that screen's name
+ */
+export function backHtml(state, hash, name) {
+  const to = state.cameFrom || { hash, name };
+  return `<a class="back" href="${escapeHtml(to.hash)}">${iconHtml('back')}<span>${escapeHtml(to.name)}</span></a>`;
+}
 
 /**
  * An amount as shown everywhere: whole when it is whole, otherwise with cents

@@ -9,7 +9,7 @@ import { escapeHtml } from '../core/html.js';
 import { setFromForm, editionsOfSet, linkEditionsToSet, volumesOfSet } from '../core/sets.js';
 import { copyValueOf } from '../core/value.js';
 import { iconHtml } from './icons.js';
-import { moneyText } from './pieces.js';
+import { moneyText, backHtml } from './pieces.js';
 import { helpHtml, toggleHelp } from './field-help.js';
 
 const attr = value => escapeHtml(value ?? '');
@@ -49,7 +49,7 @@ export function render(container, state, actions) {
   const edition = isNew ? state.library.editionsById.get(editionId) : null;
   const saved = isNew ? null : state.library.setsById.get(first);
   if (!saved && !edition) {
-    container.innerHTML = `<a class="back" href="#/">${iconHtml('back')} Library</a><p class="empty">This set is not in the catalog.</p>`;
+    container.innerHTML = `${backHtml(state, '#/', 'Library')}<p class="empty">This set is not in the catalog.</p>`;
     return;
   }
   // A new set starts from the book's set title and its general editors.
@@ -59,11 +59,11 @@ export function render(container, state, actions) {
   let editing = isNew;
 
   function draw() {
-    const backHtml = isNew ? `<a class="back" href="#/book/${attr(edition.id)}">${iconHtml('back')} Back to the book</a>` : `<a class="back" href="#/">${iconHtml('back')} Library</a>`;
+    const wayBackHtml = isNew ? `<a class="back" href="#/book/${attr(edition.id)}">${iconHtml('back')} Back to the book</a>` : backHtml(state, '#/', 'Library');
     if (editing) {
       const headHtml = isNew ? '<h1 class="page-title">The set\'s details</h1><p class="page-meta">Every volume with this set title is linked to it.</p>'
         : '<h1 class="page-title">Edit the set</h1><p class="page-meta">Changing the title changes it on every volume.</p>';
-      container.innerHTML = `${backHtml}<div class="page-head">${headHtml}</div>${formHtml(set, isNew)}`;
+      container.innerHTML = `${wayBackHtml}<div class="page-head">${headHtml}</div>${formHtml(set, isNew)}`;
       return;
     }
     const { held, missing } = volumesOfSet(state.library.entries, saved);
@@ -74,7 +74,7 @@ export function render(container, state, actions) {
       ['Price paid', saved.price === null ? '' : money(saved.price)], ['Worth now', valueLine(saved, held, money)]].filter(([, value]) => value);
     const factsHtml = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
     const notesHtml = saved.notes ? `<div class="notes"><p>${escapeHtml(saved.notes)}</p></div>` : '';
-    container.innerHTML = `${backHtml}
+    container.innerHTML = `${wayBackHtml}
       <div class="page-head"><h1 class="page-title">${escapeHtml(saved.title)}</h1></div>
       <section class="block"><dl class="facts">${factsHtml}</dl>${historyHtml}
         <div class="actions"><button class="btn" type="button" data-action="edit">Edit the set</button></div></section>

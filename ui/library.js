@@ -97,7 +97,7 @@ export function render(container, state, actions) {
       <div class="segmented" role="group" aria-label="Which books">${mediumsHtml}</div>
       <div class="controls">
         <label class="sort-box">${iconHtml('sort')}<span class="visually-hidden">Sort by</span><select id="sort" data-filter="sort">${sortHtml}</select></label>
-        <button class="tool-button${filters || device.filtersOpen ? ' is-on' : ''}" data-action="filtersOpen" aria-expanded="${device.filtersOpen ? 'true' : 'false'}">${iconHtml('filter')}<span>Filter</span>${filterCountHtml}</button>
+        <button class="tool-button${filters || device.filtersOpen ? ' is-on' : ''}" data-action="filtersOpen" aria-label="Filter" aria-expanded="${device.filtersOpen ? 'true' : 'false'}">${iconHtml('filter')}<span class="tool-word">Filter</span>${filterCountHtml}</button>
         <div class="segmented is-icons" role="group" aria-label="View">${viewHtml}<a href="#/shelves" aria-label="Shelves">${iconHtml('shelf')}</a></div>
       </div>
     </div>
@@ -155,11 +155,11 @@ export function renderSearch(container, state, actions) {
   const results = matches.slice(0, SHOWN_RESULTS);
   const wishes = state.library.wishlist.filter(wish => matchesSearch(wish.searchText, state.query)).map(wish => wish.item);
   const total = results.length + wishes.length;
-  const countHtml = escapeHtml(`${matches.length > SHOWN_RESULTS ? `More than ${total} found · showing the first ${SHOWN_RESULTS} books` : total ? `${total} found` : 'Nothing found'}`);
+  const countHtml = escapeHtml(`${matches.length > SHOWN_RESULTS ? `More than ${total} found · showing the first ${SHOWN_RESULTS} books` : total ? `${total} found` : `Nothing in the library or on the wishlist matches “${state.query.trim()}”. Fewer words, or part of one, find more.`}`);
   const resultsHtml = results.map(entry => rowHtml(entry, state.settings.dateStyle)).join('');
   // A wishlist item has its own cover, drawn like a book's.
   const wishCoverHtml = item => coverHtml({ id: item.id, owned: true, isWish: true, edition: { title: item.title, images: item.images }, authorLine: item.authors.join(', ') }, 's');
-  const wishesHtml = wishes.map(item => `<a class="row" href="#/wishlist">${wishCoverHtml(item)}<span class="row-main"><span class="row-title">${escapeHtml(item.title)}</span>`
+  const wishesHtml = wishes.map(item => `<a class="row" href="#/wishlist/${escapeHtml(item.id)}">${wishCoverHtml(item)}<span class="row-main"><span class="row-title">${escapeHtml(item.title)}</span>`
     + `<span class="row-author"><span class="badge badge-wish">Wishlist</span> ${escapeHtml(item.authors.join(', '))}</span></span><span></span></a>`).join('');
   // Pieces inside books (poems, hymns, sermons) stay folded under the results, so everyday searches stay plain.
   const inside = searchPieces(state.library, state.query);

@@ -105,7 +105,8 @@ export function render(container, state, actions) {
 
   function gapsHtml() {
     return gaps().map(({ set, missing }) => {
-      const shown = missing.slice(0, 12).join(', ') + (missing.length > 12 ? ', …' : '');
+      // A long list says how many; opened, it names them all.
+      const shown = missing.length > 12 ? missing.length : missing.join(', ');
       const titles = set.volumes.filter(volume => missing.includes(volume.label)).map(volume => (volume.title ? `${volume.label} ${volume.title}` : volume.label)).join('; ');
       return `<details class="block"><summary>${escapeHtml(`${set.set}: ${set.volumes.length - missing.length} of ${set.volumes.length} held · missing ${shown}`)}</summary>`
         + `<p class="step-hint">${escapeHtml(titles)}</p><button class="btn" data-action="gaps" data-value="${escapeHtml(set.set)}">Put the missing on the wishlist</button></details>`;
@@ -256,7 +257,11 @@ export function render(container, state, actions) {
     }
     if (action === 'remove') {
       const record = state.records.get(id);
-      if (await actions.saveRecords([trashRecord(record, actions.today(), actions.now())])) actions.showNote(`Removed: ${record.title}. Settings › Trash brings it back.`);
+      if (await actions.saveRecords([trashRecord(record, actions.today(), actions.now())])) {
+        actions.showNote(`Removed: ${record.title}.`, 'Undo', async () => {
+          if (await actions.saveRecords([trashRecord(state.records.get(id), null, actions.now())])) draw();
+        }, { passing: true });
+      }
       editing = null;
     } else if (action === 'by-hand') {
       draft = { values: { title: (container.querySelector('[data-find]').value || '').trim() }, cover: null };
@@ -294,4 +299,7 @@ export function render(container, state, actions) {
   };
 
   draw();
+  // Opened from a search result (#/wishlist/<item id>): that wish is brought into view.
+  const wanted = state.route.id && container.querySelector(`#wish-${CSS.escape(state.route.id)}`);
+  if (wanted) setTimeout(() => wanted.scrollIntoView({ block: 'start' }), 0);
 }
