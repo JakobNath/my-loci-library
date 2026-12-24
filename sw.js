@@ -6,7 +6,7 @@
 // whole app; the barcode decoder is cached the first time the scan screen
 // opens. Prototypes, tests and docs are never cached.
 
-const VERSION = 'v1.31.0';
+const VERSION = 'v1.32.0';
 // The barcode decoder has a store of its own, so a new version of the app does not
 // throw it away and leave scanning without it offline. Raise it when vendor/ changes.
 const DECODER = 'decoder-1';

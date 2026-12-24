@@ -16,7 +16,7 @@ import { checkGoogleBooksKey } from '../edges/lookup-googlebooks.js';
 import { setupLink, readSetupLink, isCutSetupLink, CUT_LINK, guessDataRepo } from '../core/settings.js';
 import { guideHtml } from './field-help.js';
 
-export const APP_VERSION = '1.31.0';
+export const APP_VERSION = '1.32.0';
 
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 

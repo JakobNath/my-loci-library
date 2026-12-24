@@ -2,11 +2,12 @@
 
 Where the project stands and what comes next, on one screen. Read it first in every working session and keep it current. `PLAN.md` is the design; this file only says where things are. The history up to 16 November 2026 (every release, finished tasks, older decisions to look over) is in `archive/STATUS_to_2026-11-16.md`; since then, in git history and `docs/decisions/`.
 
-Last brought up to date on 23 December 2026 (after 1.31.0).
+Last brought up to date on 24 December 2026 (after 1.32.0).
 
 ## Where things stand
 
-- App **1.31.0**, data format 8. Tests: 473 with `node --test` at the root, the laptop tools' included (471 pass, and 2 to-do tests for the shelf planner's known faults), 376 on the self-test page.
+- App **1.32.0**, data format 8. Tests: 517 with `node --test` at the root, the laptop tools' included (all pass but 2 to-do tests for the shelf planner's known faults), 416 on the self-test page.
+- 1.32.0 (24 December) is the bug hunt: about ninety errors six testers found in 1.31.0, all fixed but those listed in the workspace's `handoffs/2026-12-24-bug-hunt.md`. The worst: photos saved at the same moment were not all sent; a form left open while a sync ran undid the other phone's change; a list of works could lose dates or whole works when edited; an old edition found by its title was filled in as another book; BC dates from Wikidata were a year late (decisions of 24 December in `sync.md`, `photos-and-scanning.md`, `screens.md` and `book-data.md`).
 - 1.31.0 (23 December) is the last of the four: an anthology saved with blank contents is remembered (`contentsToCome`, data format 8) and listed under "Needs details" until its works are typed in; Edit book keeps its Authors box meanwhile, and works listed without an author take the book's one author (decisions of 23 December at the end of `docs/decisions/data-format.md` and `screens.md`). A record becomes format 8 when it is next saved; an app older than 1.31.0 that meets one asks to be refreshed.
 - 1.30.0 (23 December) is the third of the four: "Enter a book by hand" takes the same steps as a scanned book; the kind-of-work buttons are gone, and the date rule is one line with "Unusual case?" beside it and a note when a date is later than the author's death; and works with no author are pointed out, with "One author for every work without one" (three decisions of 23 December at the end of `docs/decisions/screens.md`, one in `book-data.md`).
 - 1.29.0 (23 December) is the second of the four: a tag, category or place can be deleted; a shelf can be renamed, moved or deleted from its own page, its case and shelf together; and what was paid stands beside what a book is worth, on the Value page and the book page (two decisions of 23 December at the end of `docs/decisions/screens.md`).
@@ -27,7 +28,8 @@ Last brought up to date on 23 December 2026 (after 1.31.0).
 
 ## Waiting on Jakob
 
-- [ ] **After 1.31.0, first of all**: on both phones, open the app and tap "New version · Reload", before either phone edits another book. Settings › Advanced then says 1.31.0 and data format 8. Then open any anthology saved with blank contents since 1.28.0, tap Edit, tick "This book holds several works" and Save: the tick was not remembered until now.
+- [ ] **After 1.32.0, first of all**: on both phones, open the app and tap "New version · Reload"; Settings › Advanced then says 1.32.0. The phone that took the photos of *A Treatise of Human Nature* (four contents pages) and *John Stuart Mill* (the spine) then sends them by itself. They exist only on that phone: do not clear it or connect it anew before they show on the other phone.
+- [ ] **After 1.31.0**: Then open any anthology saved with blank contents since 1.28.0, tap Edit, tick "This book holds several works" and Save: the tick was not remembered until now.
 - [ ] **After 1.30.0**: give the 86 works with no author theirs, once per book: open the book, "Edit the works" under its contents, type the name in "One author for every work without one", Save. The books: *Candide* (6 works), *The Plague…* (5), *Sanditon* (27), *The Divine Comedy* (3), *Agnes Grey & The Tenant* (2), and two volumes of Leo Tolstoy (26 and 17). While in *Sanditon*, its pieces dated 1922, 1925 and 1933 carry their first printing; Jane Austen died in 1817, so the date wanted is when each was written.
 - [ ] **After 1.29.0**: the two living rooms are one since 23 December; one shelf (8 books) still has its case and shelf swapped. Library › Shelves › "Apartment › Living room › Top › R-Couch" › "Rename or move this shelf": Room "Living room", Case "R-Couch", Shelf "Top", Save.
 - [ ] **After 1.28.0**: his wife tries typing a new name in "Case" on her iPhone; only her phone can show whether that is cured.
