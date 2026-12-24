@@ -224,6 +224,8 @@ export const tests = [
     fn() {
       const item = editionToCsl(loeb36, byId(loebWorks), byId([plato]));
       equal(item['original-date'], undefined, 'not "orig. 399 BC" for a collection of five dialogues');
+      const waiting = { ...chadwick, contentsToCome: true };
+      equal(editionToCsl(waiting, byId([confessions]), byId([augustine]))['original-date'], undefined, 'nor for a collection whose works are not listed yet');
       equal(item['collection-number'], '36');
       same(cslName('Martin Chemnitz', 'Chemnitz, Martin'), { family: 'Chemnitz', given: 'Martin' });
       same(cslName('Charles Dickens'), { family: 'Dickens', given: 'Charles' });
@@ -388,6 +390,7 @@ export const tests = [
       delete edition.firstPrinted;
       delete edition.otherIsbns;
       delete edition.variousTranslators;
+      delete edition.contentsToCome;
       equal(recordToFileText(edition), `${JSON.stringify(edition, null, 2)}\n`, 'a version-2 edition, as stored');
       const read = migrate(edition);
       same(validateRecord(read), []);
@@ -647,6 +650,49 @@ export const tests = [
       same(validateRecord(edition), []);
       ok(validateRecord({ ...edition, contents: [{ ...chadwick.contents[0], version: 1857 }] }).some(p => p.includes('version')), 'a version is text');
       ok(validateRecord({ ...edition, variousTranslators: 'yes' }).some(p => p.includes('true or false')));
+    },
+  },
+  {
+    name: 'a version-7 edition reads as not waiting for its contents, and is written exactly as stored until edited',
+    fn() {
+      // A version-7 edition file, as the catalog held it before 23 December 2026.
+      const stored = JSON.parse(recordToFileText({ ...chadwick, format: 7 }));
+      ok(!('contentsToCome' in stored), 'version 7 has no such field');
+      equal(recordToFileText(stored), `${JSON.stringify(stored, null, 2)}\n`, 'a version-7 edition, as stored');
+      const read = migrate(stored);
+      same([read.format, read.contentsToCome], [FORMAT_VERSION, false]);
+      same(validateRecord(read), []);
+      for (const name of Object.keys(stored).filter(name => name !== 'format')) same(read[name], stored[name], name);
+      ok(recordToFileText(read).includes('\n  ],\n  "contentsToCome": false,\n  "contributors": ['), 'it sits after the contents');
+      ok(!('contentsToCome' in stored), 'the record read is not changed');
+      for (const record of [augustine, confessions]) same(migrate({ ...record, format: 7 }), record, 'other records only change their format number');
+      const copy = newRecord('copy', 'c0pyna280001', NOW_TEST, { edition: na28.id, added: '2026-12-01', binding: 'Paperback' });
+      same(migrate({ ...copy, format: 7 }), copy);
+    },
+  },
+  {
+    name: 'an edition waits for its contents (true or false) only while it lists fewer than two works',
+    fn() {
+      const waiting = { ...chadwick, contentsToCome: true };
+      same(validateRecord(waiting), []);
+      ok(recordToFileText(waiting).includes('"contentsToCome": true,'));
+      ok(validateRecord({ ...chadwick, contentsToCome: 'yes' }).some(p => p.includes('true or false')));
+      ok(validateRecord({ ...na28, contentsToCome: true }).some(p => p.includes('contentsToCome')), 'its works are listed');
+    },
+  },
+  {
+    name: 'a book marked on one phone as waiting for its contents, and listed on the other, waits no longer',
+    fn() {
+      const mine = withField(chadwick, 'contentsToCome', true, T2);
+      const listed = [...chadwick.contents, { ...chadwick.contents[0], work: 's0x1x0q7y001' }];
+      const theirs = withField(chadwick, 'contents', listed, T1);
+      const merged = mergedBothWays(mine, theirs, chadwick);
+      same([merged.contents.length, merged.contentsToCome], [2, false]);
+      same(validateRecord(merged), []);
+      same(mergeRecords(mine, theirs), mergeRecords(theirs, mine), 'without the version both started from, too');
+      const priced = withField(chadwick, 'publisher', 'Clarendon Press', T1);
+      const both = mergedBothWays(mine, priced, chadwick);
+      same([both.contentsToCome, both.publisher], [true, 'Clarendon Press'], 'an edit elsewhere leaves it waiting');
     },
   },
 ];

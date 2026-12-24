@@ -283,6 +283,7 @@ export function render(container, state, actions) {
       contentsOffered: full.contents.length > 1 && !isBible({ edition: {}, works: full.contents }),
       contents: null, // the accepted contents, one work per line
       severalChosen: false, // "Yes, and it holds several works", when no source listed them
+      contentsLeft: false, // the contents step was left with its box empty (isAwaitingContents)
       wikidata: new Map(), wikidataAsked: '', wikidataAnswered: '', wikidataProblem: { key: '', message: '' }, // what Wikidata says about the works, by title
       fixing: !found.source, // not found online, or entered by hand: the details are asked for at once
       byHand: !found.source && !found.isbn, // nothing was looked up, so nothing is said to be missing online
@@ -378,9 +379,13 @@ export function render(container, state, actions) {
     });
   }
 
+  // Said to hold several works, with none listed yet: saved as one book that waits for its contents
+  // (DATA_FORMAT.md, "contentsToCome"). Tapping "No, it is one work" or "Yes, this is it" takes it back.
+  const isAwaitingContents = () => book.contents === null && book.contentsLeft && (book.contentsOffered || book.severalChosen);
+
   // The work's original language: a linked work's own, else the one given while adding.
   function originalLanguage() {
-    const linked = book.works.find(work => work.id === book.workId);
+    const linked = !isAwaitingContents() && book.works.find(work => work.id === book.workId);
     return linked ? linked.originalLanguage : book.language;
   }
 
@@ -394,7 +399,7 @@ export function render(container, state, actions) {
 
   // What the must-field rules need to know beyond the book itself (core/add-check.js).
   function about() {
-    return { translated: isTranslated(), bookLanguages: isTranslated() ? shownBookLanguages() : '', single: book.contents === null, steps: steps() };
+    return { translated: isTranslated(), bookLanguages: isTranslated() ? shownBookLanguages() : '', single: book.contents === null && !isAwaitingContents(), contentsToCome: isAwaitingContents(), steps: steps() };
   }
 
   // The authors a card may start with or offer: the line's, else the book's (one is filled in, several are
@@ -423,8 +428,10 @@ export function render(container, state, actions) {
   // The steps this book needs, in order; steps with nothing to ask are left out.
   function steps() {
     const linked = book.works.find(work => work.id === book.workId);
-    // A collection's works each have their own date, asked for later ("needs original date").
-    const single = book.contents === null;
+    // A collection's works each have their own date, asked for later ("needs original date"). One whose
+    // contents are to come has no cards yet, and is asked what holds for the whole book.
+    const listed = book.contents !== null;
+    const single = !listed && !isAwaitingContents();
     // A work already in the library keeps its own language, category and tags.
     const ownWork = single && !linked;
     // A volume of a known set that shares one ISBN is asked which volume first, so "Is this the book?" shows the right one.
@@ -440,11 +447,11 @@ export function render(container, state, actions) {
       single && !(linked && linked.datings.length) && prompts.has('datings') ? 'date' : null,
       // A collection is asked its language once, then each work on its own card; category and tags once for all.
       ownWork || !single ? 'language' : null,
-      !single ? 'works' : null,
+      listed ? 'works' : null,
       ownWork || !single ? 'subjects' : null,
       // Translators and editors: for a translation, any collection, or a book a record names editors for.
       isTranslated() || !single || book.editors ? 'translation' : null,
-      !single && typedNames(book.translator).length > 1 && parseContentsLines(book.contents).length > 1 ? 'translators' : null,
+      listed && typedNames(book.translator).length > 1 && parseContentsLines(book.contents).length > 1 ? 'translators' : null,
       'cover', 'spine',
       prompts.has('binding') ? 'binding' : null,
       'where', 'copy',
@@ -509,7 +516,7 @@ export function render(container, state, actions) {
   function drawStep() {
     const draw = {
       book: bookStep, volume: () => (book.knownSet ? knownVolumeStep() : volumeStepHtml(book, setInfo)), edition: () => editionStepHtml(book), contents: contentsStep, work: workStep, date: dateStep,
-      language: () => languageStepHtml(book), subjects: () => subjectsStepHtml(book, subjectChoices(), categoriesFromSubjects(book.found.subjects || [])),
+      language: () => languageStepHtml(book, isAwaitingContents()), subjects: () => subjectsStepHtml(book, subjectChoices(), categoriesFromSubjects(book.found.subjects || []), isAwaitingContents()),
       translation: () => translationStepHtml({ ...book, bookLanguages: shownBookLanguages() }, isTranslated(), bookLanguageChoices(originalLanguage())), translators: () => workTranslatorsStepHtml(book), cover: coverStep, spine: spineStep, binding: bindingStep, where: whereStep, copy: () => copyStepHtml(book),
       works: () => { askAboutCards(); return worksStepHtml(book, worksAbout()); }, check: () => checkStepHtml(checkRows(book, { ...about(), linkedDating: linkedDating() }), book.found.title),
     }[book.step];
@@ -763,20 +770,20 @@ export function render(container, state, actions) {
     }
     const hint = book.contentsOffered
       ? 'The record online lists these contents. If the book holds several works (an anthology), correct the list: one work per line, with its author first if you like ("Plato — Phaedo"). Take out part headings. Each work\'s author, language and date come next, one card each.'
-      : 'No record online lists them. Type or paste the works, one per line, with the author first if you like and the work\'s own translator ("Plato — Phaedo — trans. Benjamin Jowett"). Each work\'s author, language and date come next, one card each.';
+      : 'No record online lists them. Type or paste the works, one per line, with the author first if you like and the work\'s own translator ("Plato — Phaedo — trans. Benjamin Jowett"). Each work\'s author, language and date come next, one card each. Or leave the box empty and list them later: the book then waits under "Needs details" in the Library.';
     // The phone itself can read the printed page: copy its text and paste it, a page at a time (docs/decisions/screens.md).
     const copyHint = book.contentsOffered ? '' : `<p class="step-hint">${escapeHtml('To copy the printed contents: on an iPhone, point the camera at the page (or open a photo of it), tap the text button, then "Copy All". On Android, use Google Lens, then "Copy text". Paste here once per page; page numbers and dotted lines are taken out.')}</p>`;
     // With no contents known, photos of the contents pages are kept with the book, to be typed in
     // later beside them (the Library's filter "Needs details"; PLAN.md, "Contents no source knows").
     const pages = book.photos.contents || [];
-    const pagesHtml = pages.length ? `<p class="step-hint">${pages.map(page => `<img class="step-cover" src="${attr(page.preview)}" alt="A contents page">`).join(' ')} ${escapeHtml(`${pages.length === 1 ? 'This photo is' : `These ${pages.length} photos are`} kept with the book. Type the works now, or later in Edit book (the Library's filter "Needs details" lists it), and leave the box empty to save the book for now.`)}</p>` : '';
+    const pagesHtml = pages.length ? `<p class="step-hint">${pages.map(page => `<img class="step-cover" src="${attr(page.preview)}" alt="A contents page">`).join(' ')} ${escapeHtml(`${pages.length === 1 ? 'This photo is' : `These ${pages.length} photos are`} kept with the book. Type the works now, or later in Edit book, beside ${pages.length === 1 ? 'it' : 'them'}.`)}</p>` : '';
     const photoHtml = book.contentsOffered ? ''
       : pagesHtml + photoButtonsHtml('contents', pages.length ? 'Photograph the next page' : 'Photograph the contents page', 'Kept with the book, so the works can be typed in later');
     return `<h2 class="step-title">${escapeHtml(book.contentsOffered ? 'Is this a collection of works?' : 'Which works does it hold?')}</h2>
       <p class="step-hint">${escapeHtml(hint)}</p>${copyHint}
       <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea>${contentsReadHtml(lines)}</label>${searchHtml}${editedByHtml(lines)}
         <div class="choices">${photoHtml}${choiceHtml('single', 'No, it is one work', 'These are chapters or parts of one work')}</div>
-        <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button class="btn btn-primary btn-big" type="submit">Yes, these works</button></div></form>`;
+        <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button class="btn btn-primary btn-big" type="submit">${book.contentsOffered ? 'Yes, these works' : 'Next'}</button></div></form>`;
   }
 
   // Records often name a collection's editor as its author, with nothing to show it (Holmes's
@@ -995,6 +1002,7 @@ export function render(container, state, actions) {
       if (book.step === 'works' && useAuthorForAll()) return drawStep();
       if (book.step === 'contents') {
         book.contents = book.contentsText.trim() || null;
+        book.contentsLeft = book.contents === null;
         // Each work gets its card, keeping what was already answered on it.
         book.cards = book.contents ? cardsFromLines(book.contents, book.cards, { authors: bookAuthors(), listed: listedWork }) : null;
         if (book.cards && book.language) fillCardLanguages();
@@ -1011,7 +1019,7 @@ export function render(container, state, actions) {
       Object.assign(book, { volumeSkipped: true, knownVolume: null, fixing: !setInfo });
       return next();
     }
-    if (action === 'single') { book.contents = null; book.cards = null; return next(); }
+    if (action === 'single') { Object.assign(book, { contents: null, cards: null, contentsLeft: false }); return next(); }
     // "Don't know" for the must fields a step's Next found empty (core/add-check.js).
     if (action === 'dont-know') {
       for (const field of mustMissing(book, book.step, about())) book.unknown.add(field.name);
@@ -1140,6 +1148,9 @@ export function render(container, state, actions) {
     const { found, copy } = book;
     // A collection is saved from its cards: each a contents line, with its own language and original title.
     const collection = book.contents !== null && book.cards;
+    // One whose contents are to come has no work, date or original title of its own yet, whatever was answered before going back.
+    const awaiting = isAwaitingContents();
+    const isOneWork = book.contents === null && !awaiting;
     const languages = editionLanguages({
       typed: isTranslated() ? shownBookLanguages() : '', found: found.languages,
       original: originalLanguage(), isTranslated: isTranslated(),
@@ -1150,17 +1161,17 @@ export function render(container, state, actions) {
       publisher: found.publisher, place: found.place, year: found.year, firstPrinted: found.firstPrinted || '', editionStatement: found.editionStatement,
       series: found.series || '', seriesNumber: found.seriesNumber || '', set: found.set || '', volume: found.volume || '',
       isbn: found.isbn, otherIsbns: book.otherIsbnsText, pages: found.pages, languages, medium: 'physical', logosId: '',
-      contents: collection ? contentsFromCards(book.cards) : book.contents, workId: book.contents === null ? book.workId : null,
-      version: book.contents === null ? book.version : undefined,
+      contents: collection ? contentsFromCards(book.cards) : awaiting ? '' : book.contents, workId: isOneWork ? book.workId : null,
+      version: isOneWork ? book.version : undefined,
       knownWorks: book.knownVolume && book.contents !== null ? { set: book.knownSet.set, works: book.knownVolume.works } : null,
       sameWorks: book.contents !== null ? book.sameWorks || null : null,
       workDetails: collection ? workDetailsFromCards(book.cards) : null,
       workTranslators: steps().includes('translators') ? book.workTranslators : null,
       setRecord: setRecordFor(found.set),
       work: {
-        title: '', originalTitle: isEnglish(book.language) || book.contents !== null ? '' : book.originalTitle, originalLanguage: book.language, category: book.category, tags: book.tags,
-        datings: [{ text: book.dating, note: book.datingNote, working: true }],
-        revised: book.revised,
+        title: '', originalTitle: isOneWork && !isEnglish(book.language) ? book.originalTitle : '', originalLanguage: book.language, category: book.category, tags: book.tags,
+        datings: isOneWork ? [{ text: book.dating, note: book.datingNote, working: true }] : [],
+        revised: isOneWork ? book.revised : '',
       },
       copy: {
         binding: book.binding, material: book.material, extras: book.extras, location: book.location,
@@ -1169,7 +1180,8 @@ export function render(container, state, actions) {
     };
     const result = recordsFromForm(form, null, context());
     if (result.problems.length) { actions.showNote(result.problems.join(' ')); return; }
-    result.records = result.records.map(withWikidata);
+    // Wikidata's answer to the book's title is about a work, not about a collection still to be listed.
+    if (!awaiting) result.records = result.records.map(withWikidata);
     // The shelf the book went to becomes the shelf being filled.
     if (book.location.length) actions.setBatchLocation(book.location);
     const shelfOrder = nextShelfOrder(book.location);

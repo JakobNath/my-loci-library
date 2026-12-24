@@ -88,12 +88,13 @@ const withRevision = (date, revised) => (filled(date) && filled(revised) ? `${St
  * "unknown" (answered "Don't know") or "none" (empty, and not needed).
  * step: the step that asks it, for a tap to go back to; '' when no step does.
  * @param {object} book the book being added
- * @param {{ translated?: boolean, bookLanguages?: string, single?: boolean, steps?: string[], linkedDating?: string }} [about]
- *   steps: the steps this book has; linkedDating: the date of a work already held that the book was joined to
+ * @param {{ translated?: boolean, bookLanguages?: string, single?: boolean, contentsToCome?: boolean, steps?: string[], linkedDating?: string }} [about]
+ *   steps: the steps this book has; linkedDating: the date of a work already held that the book was joined to;
+ *   contentsToCome: a collection whose works are not listed yet, so it has no cards, and no date or original title of its own
  * @returns {{ title: string, rows: { label: string, value: string, state: string, step: string }[] }[]}
  */
 export function checkRows(book, about = {}) {
-  const { translated = false, bookLanguages = '', single = true, steps = [], linkedDating = '' } = about;
+  const { translated = false, bookLanguages = '', single = true, contentsToCome = false, steps = [], linkedDating = '' } = about;
   const found = book.found;
   const unknown = book.unknown || new Set();
   const stepOf = (...names) => names.find(name => steps.includes(name)) || '';
@@ -108,6 +109,7 @@ export function checkRows(book, about = {}) {
     row('Title', found.title, 'wanted', 'title', stepOf('book')),
     row('Subtitle', found.subtitle, 'none', '', stepOf('book')),
     single ? row('Authors', found.authors, 'wanted', 'authors', stepOf('book'))
+      : contentsToCome ? row('Authors', found.authors, 'none', '', stepOf('book'))
       // A collection's authors are its works' ("Karl Marx and Friedrich Engels" or "Karl Marx; Friedrich Engels" on a card is two).
       : row('Authors', [...new Set((book.cards || []).flatMap(card => typedNames(card.author)).filter(filled))], 'none', '', stepOf('works')),
     row('Editors', book.editors, 'none', '', stepOf('translation', 'book')),
@@ -129,7 +131,11 @@ export function checkRows(book, about = {}) {
     row('Binding', joined(book.binding, book.material, ...(book.extras || [])), 'wanted', 'binding', stepOf('binding')),
   ];
   const subjects = [row('Category', book.category, 'none', '', stepOf('subjects')), row('Tags', book.tags, 'none', '', stepOf('subjects'))];
-  const works = single ? [
+  const works = contentsToCome ? [
+    row('Contents', '', 'wanted', '', stepOf('contents')),
+    row('Original language', book.language, 'wanted', 'language', stepOf('language')),
+    ...subjects,
+  ] : single ? [
     row('Original language', book.language, 'wanted', 'language', stepOf('language')),
     row('Original title', book.originalTitle, 'none', '', stepOf('language')),
     linkedDating ? row('Original date', `${linkedDating} (the work you already have)`, 'wanted', '', '')

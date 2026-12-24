@@ -97,11 +97,16 @@ export function render(container, state, actions) {
   const copy = chosenCopy || { binding: null, material: null, extras: [], location: [], acquired: '', price: null, value: null, markings: false, notes: entry ? '' : wish.notes, status: 'owned' };
   const copyLegend = entry && entry.copies.length > 1 ? `Our copy (${entry.copies.indexOf(chosenCopy) + 1} of ${entry.copies.length})` : 'Our copy';
   const isAnthology = entry ? entry.works.length > 1 : false;
+  // An anthology saved before its works were typed in (DATA_FORMAT.md, "contentsToCome").
+  const isAwaited = Boolean(edition.contentsToCome);
+  const isSeveral = isAnthology || isAwaited;
   const work = entry && entry.works.length === 1 ? entry.works[0] : { title: '', originalTitle: '', originalLanguage: '', datings: [], category: '', tags: [] };
   const authorsText = !entry ? wish.authorsText : isAnthology ? '' : entry.authors.map(author => author.name).join('; ');
   // Each line carries the work's own translator in this book, so saving the form keeps it.
   const translatorIn = w => (edition.contents.find(item => item.work === w.id) || {}).translator || null;
-  const contentsText = isAnthology ? entry.works.map(w => contentsLine(w, w.authors.map(id => state.library.authorsById.get(id)?.name || ''), translatorIn(w))).join('\n') : '';
+  // Of an awaited one, a work already listed is shown; the work that only stands for the book, under its title, is not.
+  const listedWorks = isAnthology || (isAwaited && work.title !== edition.title) ? entry.works : [];
+  const contentsText = listedWorks.map(w => contentsLine(w, w.authors.map(id => state.library.authorsById.get(id)?.name || ''), translatorIn(w))).join('\n');
   // A final revised edition has its own box ("Revised later?"), so the dating rows hold only the opinions.
   const datingsHtml = [...opinionsOf(work), { text: '', note: '', working: false }].map(datingRowHtml).join('');
   const version = entry && !isAnthology ? (edition.contents.find(item => item.work === work.id) || {}).version || '' : '';
@@ -117,7 +122,7 @@ export function render(container, state, actions) {
   // Photos of the contents pages, taken while adding, shown above the box they are typed into.
   const contentsPhotos = (edition.images || []).filter(image => image.kind === 'contents');
   const contentsPhotoHtml = contentsPhotos.map(photo => `<img class="contents-photo" data-image="${attr(photo.id)}/detail" alt="A contents page">`).join('');
-  const photoHintHtml = contentsPhotos.length && !isAnthology ? '<p class="page-meta">Photos of the contents pages are kept with this book. Tick "This book holds several works" to type them beside it.</p>' : '';
+  const photoHintHtml = contentsPhotos.length && !isSeveral ? '<p class="page-meta">Photos of the contents pages are kept with this book. Tick "This book holds several works" to type them beside it.</p>' : '';
   // Works a library catalog lists inside a book entered as one work (found by the laptop, DATA_FORMAT.md "foundContents").
   const found = (edition.foundContents || []).map(piece => (piece.author ? `${piece.author} — ${piece.title}` : piece.title));
   const foundHtml = entry && found.length ? `<div class="found-contents"><p>${escapeHtml(`A library catalog lists ${found.length} works inside this book: ${found.slice(0, 4).join('; ')}${found.length > 4 ? '; …' : ''}`)}</p>
@@ -142,17 +147,18 @@ export function render(container, state, actions) {
         ${fieldHtml('Title', 'title', edition.title, { wide: true })}
         ${fieldHtml('Subtitle', 'subtitle', edition.subtitle, { wide: true })}
         ${foundHtml}
-        <label class="check"><input type="checkbox" name="several"${isAnthology ? ' checked' : ''}> This book holds several works (an anthology)</label>${photoHintHtml}
-        <div data-single${isAnthology ? ' hidden' : ''}>${fieldHtml('Authors (separate with ;)', 'authors', authorsText, { suggest: 'authors', separator: ';', wide: true })}</div>
-        <div data-several${isAnthology ? '' : ' hidden'}><label class="field">Contents: one work per line, as "Author — Title — date" (author and date optional). Type -- for the long dash. A table of contents can be pasted here.
+        <label class="check"><input type="checkbox" name="several"${isSeveral ? ' checked' : ''}> This book holds several works (an anthology)</label>${photoHintHtml}
+        <div data-authors${isAnthology ? ' hidden' : ''}>${fieldHtml('Authors (separate with ;)', 'authors', authorsText, { suggest: 'authors', separator: ';', wide: true })}
+          <p class="preview" data-several${isSeveral ? '' : ' hidden'}>If one author is given here, each work listed below without an author gets this one.</p></div>
+        <div data-several${isSeveral ? '' : ' hidden'}><label class="field">Contents: one work per line, as "Author — Title — date" (author and date optional). Type -- for the long dash. A table of contents can be pasted here.
           ${contentsPhotoHtml}<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(contentsText)}</textarea>${contentsReadHtml(contentsText)}</label>
           <div class="field-tools">${searchLinkHtml(QUESTIONS.contents(drawn), 'contents', 'Search the web for the contents')}</div></div>
         ${worksLinkHtml}${piecesHtml}
         ${contributorsHtml}<button type="button" class="link" data-action="contributor">Add another contributor</button>
         <label class="check"><input type="checkbox" name="variousTranslators"${edition.variousTranslators ? ' checked' : ''}> <span class="field-label">Various translators${helpHtml('variousTranslators').button}</span></label>${helpHtml('variousTranslators').text}
       </fieldset>
-      <fieldset data-work${isAnthology ? ' hidden' : ''}><legend>The work</legend>
-        <div data-single>${dateRuleHtml()}${datingsHtml}<p class="search-line">${searchLinkHtml(QUESTIONS.work(drawn))}</p>${revisedBoxHtml}<button type="button" class="link" data-action="dating">Add another dating</button>
+      <fieldset data-work${isAnthology ? ' hidden' : ''}><legend>${isSeveral ? 'For all the works' : 'The work'}</legend>
+        <div data-single${isSeveral ? ' hidden' : ''}>${dateRuleHtml()}${datingsHtml}<p class="search-line">${searchLinkHtml(QUESTIONS.work(drawn))}</p>${revisedBoxHtml}<button type="button" class="link" data-action="dating">Add another dating</button>
         <div class="field-row">${fieldHtml('Original title', 'originalTitle', work.originalTitle, { help: true })}</div></div>
         <div class="field-row">${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, { suggest: 'languages', help: true })}${fieldHtml('Category', 'category', work.category, { suggest: 'categories', help: true })}</div>
         <div class="field-row">${fieldHtml('Tags (separate with ,)', 'tags', work.tags.join(', '), { suggest: 'tags', separator: ',', help: true })}</div>
@@ -196,11 +202,12 @@ export function render(container, state, actions) {
     if (event.target.name !== 'several') return;
     const several = event.target.checked;
     form.querySelectorAll('[data-single]').forEach(part => { part.hidden = several; });
-    form.querySelector('[data-several]').hidden = !several;
-    // A new collection is asked its language, category and tags once, for all its works; an existing
-    // one changes them under "Edit the works", so the box is not offered there.
+    form.querySelectorAll('[data-several]').forEach(part => { part.hidden = !several; });
+    // A collection not listed yet keeps its authors here, and is asked its language, category and tags
+    // once, for all its works; one already listed has them on each work, under "Edit the works".
+    form.querySelector('[data-authors]').hidden = several && isAnthology;
     const workPart = form.querySelector('[data-work]');
-    workPart.hidden = several && Boolean(entry);
+    workPart.hidden = several && isAnthology;
     workPart.querySelector('legend').textContent = several ? 'For all the works' : 'The work';
   };
   container.onclick = event => {
@@ -258,9 +265,10 @@ export function render(container, state, actions) {
     }
     if (await actions.saveRecords(result.records)) {
       actions.setDraft('');
-      // Ticked as several works with none listed: saved as one book, and said so.
-      const isUnlisted = typed.contents !== null && !typed.contents.trim();
-      actions.showNote(wish ? 'Added to the library, and taken off the wishlist' : isUnlisted ? 'Saved as one book, since no contents are listed yet' : 'Saved');
+      // Ticked as several works and not listed yet: said so, with where to find the book again.
+      const { contentsToCome, medium } = result.records.find(record => record.type === 'edition') || edition;
+      const waitsText = contentsToCome && medium === 'physical' ? '. The Library\'s filter "Needs details" lists it until its contents are typed in' : '';
+      actions.showNote((wish ? 'Added to the library, and taken off the wishlist' : 'Saved') + waitsText);
       actions.leaveForm(`#/book/${result.editionId}`);
     }
   };
@@ -292,15 +300,16 @@ const QUESTIONS = {
   'first-edition': book => firstEditionQuestion(book, book),
 };
 
-// A collection has no box for authors: they are the ones its lines name.
+// A collection's authors are the ones its lines name.
 const contentsAuthors = text => [...new Set(parseContentsLines(text).flatMap(line => typedNames(line.author)))];
 
 // The book as typed now, for the search questions.
 function bookAsTyped(form) {
   const { title, subtitle, set, volume, series, publisher, year, authors, contributors, contents } = readForm(form);
   const named = role => contributors.filter(person => person.role === role && person.name).map(person => person.name);
+  const listed = contents === null ? [] : contentsAuthors(contents);
   return {
-    title, subtitle, set, volume, series, publisher, year, authors: contents === null ? authors : contentsAuthors(contents),
+    title, subtitle, set, volume, series, publisher, year, authors: listed.length ? listed : authors,
     translators: named('translator'), editors: named('editor'),
   };
 }
@@ -313,6 +322,8 @@ function readForm(form) {
   const roles = data.getAll('contributorRole');
   const working = Number(data.get('working') || 0);
   const kinds = data.getAll('datingKind').map(String);
+  // The Authors box is empty for a collection already listed, whose authors are on its lines.
+  const bookAuthors = typedNames(text('authors'));
   return {
     title: text('title'), subtitle: text('subtitle'), authors: list('authors', ';'),
     contributors: data.getAll('contributorName').map((name, i) => ({ name: name.toString().trim(), role: roles[i] })),
@@ -321,6 +332,7 @@ function readForm(form) {
     set: text('set'), volume: text('volume'), isbn: text('isbn'), otherIsbns: text('otherIsbns'), pages: text('pages'), heightCm: text('heightCm'), languages: list('languages', ','),
     medium: text('medium') || 'physical', logosId: text('logosId'),
     contents: data.get('several') ? text('contents') : null,
+    authorForWorks: bookAuthors.length === 1 ? bookAuthors[0] : '',
     variousTranslators: Boolean(data.get('variousTranslators')),
     version: text('version'),
     work: {

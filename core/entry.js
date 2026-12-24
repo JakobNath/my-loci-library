@@ -348,12 +348,19 @@ export function recordsFromForm(form, existing, context) {
   // The contents entry a work already has keeps its translator, pages and extent through an edit.
   const entryFor = (workId, fresh) => oldContents.find(entry => entry.work === workId) || fresh;
   let contents;
-  // Ticked as holding several works but not listed yet: saved as one book, so
-  // an edit made for another reason is never held up by a missing list.
+  // Ticked as holding several works but not listed yet: saved as one book that
+  // waits for its contents (contentsToCome, below), so an edit made for another
+  // reason is never held up by a missing list.
   const lines = form.contents === null ? [] : parseContentsLines(form.contents);
   if (lines.length || (form.contents !== null && oldWorks.length > 1)) {
     contents = [];
-    const namesOn = line => typedNames(line.author);
+    // A line naming no author takes the book's one author, from the form with a box for it above the
+    // list (form.authorForWorks); the add screen has none, since it asks on each work's card.
+    const namesOn = line => typedNames(line.author || form.authorForWorks);
+    // A book holding one work and nothing else had that work's authors, language, category and tags in
+    // the form's own boxes, so they are taken from there.
+    const heldOne = oldContents.length === 1;
+    const heldValues = heldOne ? { originalLanguage: form.work.originalLanguage || null, category: form.work.category || null, tags: form.work.tags } : {};
     const sameAuthors = (work, line) => {
       const ids = namesOn(line).map(name => known.get(key(name)));
       return ids.length === work.authors.length && ids.every(id => work.authors.includes(id));
@@ -399,7 +406,7 @@ export function recordsFromForm(form, existing, context) {
       if (match) {
         // A work the book already holds: only what the line changed is changed.
         const datings = line.date ? withWorkingDate(match, line.date, problems) : match.datings;
-        const work = update(match, { title: line.title, authors: ids, datings }, now);
+        const work = update(match, { title: line.title, authors: heldOne && !line.author ? authorIds(form.authors) : ids, datings, ...heldValues }, now);
         if (work !== match) records.push(work);
         // A translator the line names replaces the old one; a line without one keeps it
         // (it is cleared on "Works in this book", so an edit never loses one by accident).
@@ -474,7 +481,10 @@ export function recordsFromForm(form, existing, context) {
   }
 
   const editionValues = {
-    title: form.title.trim(), subtitle: form.subtitle || null, contents, contributors: form.contributors.filter(person => person.name.trim()),
+    title: form.title.trim(), subtitle: form.subtitle || null, contents,
+    // Said to hold several works, until two are listed or the box is unticked (format 8).
+    contentsToCome: form.contents !== null && contents.length < 2,
+    contributors: form.contributors.filter(person => person.name.trim()),
     publisher: form.publisher || null, place: form.place || null, year: form.year ? Number(form.year) : null,
     editionStatement: form.editionStatement || null,
     series: form.series || null, seriesNumber: form.seriesNumber || null, set: form.set || null, volume: form.volume || null,

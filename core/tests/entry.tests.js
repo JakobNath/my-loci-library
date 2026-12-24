@@ -362,6 +362,7 @@ export const tests = [
       const fresh = recordsFromForm(blankForm({ title: 'The Greek Plays', authors: ['Mary Lefkowitz'], contents: ' \n' }), null, context());
       same(fresh.problems, []);
       same(fresh.records.filter(r => r.type === 'work').map(r => r.title), ['The Greek Plays']);
+      equal(fresh.records.find(r => r.type === 'edition').contentsToCome, true, 'and remembered as waiting for its contents');
       const single = { edition: fresh.records.find(r => r.type === 'edition'), copy: fresh.records.find(r => r.type === 'copy'), works: fresh.records.filter(r => r.type === 'work') };
       const authors = fresh.records.filter(r => r.type === 'author');
       const again = recordsFromForm(blankForm({ title: 'The Greek Plays', authors: ['Mary Lefkowitz'], publisher: 'Modern Library', contents: '' }), single, context(authors));
@@ -664,6 +665,68 @@ export const tests = [
       const withVersion = withEntryDetails(edition, [{ id: institutes.id, translator: '', version: 'final edition, 1559' }], '2026-11-15T12:00:00Z');
       equal(withVersion.contents[0].version, 'final edition, 1559');
       equal(withEntryDetails(withVersion, [{ id: institutes.id, translator: '' }], 'x'), withVersion, 'a row without a version keeps it');
+    },
+  },
+  {
+    name: 'a book said to hold several works waits for its contents until two are listed or the box is unticked',
+    fn() {
+      const typed = { title: 'Candide and Other Stories', authors: ['Voltaire'], work: { title: '', originalTitle: '', originalLanguage: 'French', category: 'Fiction', tags: ['Satire'], datings: [] } };
+      const added = recordsFromForm(blankForm({ ...typed, contents: '' }), null, context());
+      const pick = (records, type) => records.filter(record => record.type === type);
+      const held = { edition: pick(added.records, 'edition')[0], copy: pick(added.records, 'copy')[0], works: pick(added.records, 'work') };
+      const authors = pick(added.records, 'author');
+      const save = (form, existing = held) => recordsFromForm(blankForm({ ...typed, ...form }), existing, { ...context(authors), usedElsewhere: () => false });
+      const editionOf = result => pick(result.records, 'edition')[0];
+      equal(held.edition.contentsToCome, true);
+      same(added.records.flatMap(validateRecord), []);
+      same(save({ contents: '' }).records, [], 'saved again with nothing changed, nothing is written');
+      equal(editionOf(save({ contents: '', publisher: 'Oxford' })).contentsToCome, true, 'an edit elsewhere leaves it waiting');
+      const unticked = editionOf(save({ contents: null }));
+      same([unticked.contentsToCome, unticked.contents], [false, held.edition.contents], 'one work after all');
+      ok(unticked.changed.contentsToCome, 'the change is stamped for merging');
+      const one = save({ contents: 'Voltaire — Candide — 1759' });
+      equal(editionOf(one).contentsToCome, true, 'one work listed so far');
+      const two = save({ contents: 'Voltaire — Candide — 1759\nVoltaire — Zadig — 1747' });
+      equal(editionOf(two).contentsToCome, false);
+      same(pick(two.records, 'work').filter(work => !work.trashed).map(work => [work.title, work.originalLanguage, work.category, work.tags]),
+        [['Candide', 'French', 'Fiction', ['Satire']], ['Zadig', 'French', 'Fiction', ['Satire']]], 'its works take the language, category and tags given meanwhile');
+      same(pick(two.records, 'work').filter(work => work.trashed).map(work => work.title), ['Candide and Other Stories'], 'the work that stood for the whole book goes to the trash');
+      equal(editionOf(recordsFromForm(blankForm({ title: 'Candide', authors: ['Voltaire'] }), null, context())).contentsToCome, false, 'a single work never waits');
+    },
+  },
+  {
+    name: 'works listed without an author take the book\'s one author, and a line that names one keeps its own',
+    fn() {
+      const waiting = names => {
+        const { records } = recordsFromForm(blankForm({ title: 'Sanditon', authors: names, contents: '' }), null, context());
+        const pick = type => records.filter(record => record.type === type);
+        return { existing: { edition: pick('edition')[0], copy: pick('copy')[0], works: pick('work') }, authors: pick('author') };
+      };
+      const listed = (names, form) => {
+        const { existing, authors } = waiting(names);
+        const result = recordsFromForm(blankForm({ title: 'Sanditon', authors: names, ...form }), existing, context(authors));
+        const nameOf = new Map([...authors, ...result.records.filter(record => record.type === 'author')].map(author => [author.id, author.name]));
+        const works = new Map([...existing.works, ...result.records.filter(record => record.type === 'work')].map(work => [work.id, work]));
+        return result.records.find(record => record.type === 'edition').contents.map(entry => [works.get(entry.work).title, works.get(entry.work).authors.map(id => nameOf.get(id))]);
+      };
+      const contents = 'Sanditon\nThe Watsons\nJames Edward Austen-Leigh — A Memoir of Jane Austen';
+      same(listed(['Jane Austen'], { contents, authorForWorks: 'Jane Austen' }),
+        [['Sanditon', ['Jane Austen']], ['The Watsons', ['Jane Austen']], ['A Memoir of Jane Austen', ['James Edward Austen-Leigh']]]);
+      // Of two authors none is guessed; the work already in the book keeps both.
+      same(listed(['Jane Austen', 'Another Lady'], { contents: 'Sanditon\nThe Watsons', authorForWorks: '' }),
+        [['Sanditon', ['Jane Austen', 'Another Lady']], ['The Watsons', []]]);
+    },
+  },
+  {
+    name: 'the one work listed so far takes a language, category and tags typed for all the works',
+    fn() {
+      const first = recordsFromForm(blankForm({ title: 'Tales', authors: ['Voltaire'], contents: 'Voltaire — Candide — 1759' }), null, context());
+      const pick = type => first.records.filter(record => record.type === type);
+      const existing = { edition: pick('edition')[0], copy: pick('copy')[0], works: pick('work') };
+      equal(existing.edition.contentsToCome, true);
+      const form = blankForm({ title: 'Tales', authors: ['Voltaire'], contents: 'Voltaire — Candide — 1759', work: { title: '', originalTitle: '', originalLanguage: 'French', category: 'Fiction', tags: ['Satire'], datings: [] } });
+      const { records } = recordsFromForm(form, existing, context(pick('author')));
+      same(records.map(record => [record.id, record.originalLanguage, record.category, record.tags]), [[existing.works[0].id, 'French', 'Fiction', ['Satire']]]);
     },
   },
 ];

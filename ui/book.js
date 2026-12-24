@@ -84,7 +84,8 @@ export function render(container, state, actions) {
   const notesHtml = notes.length ? `<div class="notes"><p>${escapeHtml(notes.join('\n\n'))}</p></div>` : '';
   const citeHtml = entry.isDigital ? `<label class="toggle"><input type="checkbox" data-action="cite"${edition.cite ? ' checked' : ''}> Cite: send to Zotero</label>` : '';
   const goneHtml = entry.owned ? '' : '<p class="banner">No longer in library</p>';
-  const datesHtml = work ? datingsHtml(work, style) : entry.range ? `<span class="date-chip">${dateLineHtml(entry, style)}</span>` : '';
+  // An anthology whose contents are to come is not asked for a date; "Still missing" below asks for its contents.
+  const datesHtml = work && edition.contentsToCome && !opinionsOf(work).length ? '' : work ? datingsHtml(work, style) : entry.range ? `<span class="date-chip">${dateLineHtml(entry, style)}</span>` : '';
   // Which text of a revised work this book prints (format 7).
   const version = work ? (edition.contents.find(item => item.work === work.id) || {}).version : null;
   const editionHtml = factsHtml([
