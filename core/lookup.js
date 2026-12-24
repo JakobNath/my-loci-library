@@ -313,7 +313,7 @@ export const latin = text => /\p{Script=Latin}/u.test(text) && !/(?!\p{Script=La
 /**
  * A name in Latin letters, from the other forms Open Library knows for it.
  * A form already used in our library wins. Otherwise the plain form (no
- * accents, no dates, not in capitals) that most of the other forms contain:
+ * accents, no dates, not in capitals) whose words most of the other forms contain:
  * "Homer" is inside "Homeros", "Homerus", "HOMER" and "Homer Staff", where
  * "Omero" is inside one, so Ὅμηρος becomes Homer, and Πλάτων becomes Plato.
  * @param {string} name as the record gives it
@@ -326,15 +326,20 @@ export function nameInLatin(name, others, known = []) {
   const forms = (others || []).map(other => tidy(other)).filter(Boolean);
   const knownForm = forms.find(form => known.some(knownName => knownName.toLowerCase() === form.toLowerCase()));
   if (knownForm) return known.find(knownName => knownName.toLowerCase() === knownForm.toLowerCase());
-  const allPlain = forms.filter(form => /^[A-Za-z][A-Za-z .'-]+$/.test(form) && form !== form.toUpperCase() && form.length > 2);
-  // Most forms with a forename: a surname alone ("Dostoevski") is not how the person is named.
-  const whole = allPlain.filter(form => /\s/.test(form));
-  const plain = whole.length * 2 > allPlain.length ? whole : allPlain;
+  const plain = forms.filter(form => /^[A-Za-z][A-Za-z .'-]+$/.test(form) && !/[A-Z]{3}/.test(form) && form.length > 2);
   if (plain.length) {
     const lower = forms.map(form => form.toLowerCase());
-    const score = form => lower.filter(other => other.includes(form.toLowerCase())).length;
-    return plain.map((form, i) => ({ form, i, score: score(form) }))
-      .sort((a, b) => b.score - a.score || a.form.length - b.form.length || a.i - b.i)[0].form;
+    const wordsOf = form => form.toLowerCase().split(' ');
+    const score = form => lower.filter(other => wordsOf(form).every(word => other.includes(word))).length;
+    // A full name comes before the surname alone ("Dostoevski") when several forms hold its words:
+    // "Nikolai Gogol" is in 25 of his 84, where "Sir Plato" is in one. Initials ("N. V. Gogol") and
+    // slips ("Plato Plato") are no full name.
+    const isFullName = form => /\s/.test(form) && form.split(' ').every((word, i, words) => /^[A-Z].{2}/.test(word) && !word.endsWith('.') && words.indexOf(word) === i);
+    const full = plain.filter(form => isFullName(form) && score(form) >= 3);
+    // "Gogol Nikolai" holds the same words: most forms end in the surname.
+    const endings = form => lower.filter(other => other.endsWith(wordsOf(form).pop())).length;
+    return (full.length ? full : plain).map((form, i) => ({ form, i, score: score(form), endings: endings(form) }))
+      .sort((a, b) => b.score - a.score || b.endings - a.endings || a.form.length - b.form.length || a.i - b.i)[0].form;
   }
   const usable = forms.filter(other => latin(other) && other.length > 2);
   // The form written as a person would ("Plato"), before one in capitals ("PLATO").

@@ -634,7 +634,7 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   // While developing on this computer, cached files would hide each edit;
   // add ?sw to the address to test offline use locally.
-  if (['localhost', '127.0.0.1'].includes(location.hostname) && !location.search.includes('sw')) return;
+  if (/(^|\.)localhost$|^127\.0\.0\.1$/.test(location.hostname) && !location.search.includes('sw')) return;
   // Tell the person once the app is stored on this device, so they know it
   // will open with no connection.
   navigator.serviceWorker.ready.then(() => {

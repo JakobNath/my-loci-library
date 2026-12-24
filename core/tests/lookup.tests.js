@@ -1,7 +1,7 @@
 // Reading lookup answers (recorded from Open Library on 9 November 2026, and
 // in Google Books' documented format), and the matching suggestions.
 
-import { fromOpenLibrary, fromGoogleBooks, combineFound, candidatesFromSearch, searchQueries, workFromOpenLibrary, suggestOriginalDates, yearFromText, titleCase, contributorsFrom, authorsInStatement } from '../lookup.js';
+import { fromOpenLibrary, fromGoogleBooks, combineFound, candidatesFromSearch, searchQueries, workFromOpenLibrary, suggestOriginalDates, yearFromText, titleCase, contributorsFrom, authorsInStatement, nameInLatin } from '../lookup.js';
 import { emptyFound } from '../lookup.js';
 import { authorName, tidyPeople, contributorsFromSteps, editionLanguages, laterPrintingNote } from '../people.js';
 import { typedNames } from '../contents.js';
@@ -351,6 +351,14 @@ export const tests = [
       same([brown.authors, brown.contributors], [['Raymond E. Brown'], []]);
       const homer = { ...emptyFound(''), authors: ['Emily Wilson'], contributors: [{ name: 'Emily Wilson', role: 'translator' }] };
       same(tidyPeople(homer, { search: { docs: [{ author_name: ['Homer'] }] } }).authors, [], 'not the translator of another\'s work');
+    },
+  },
+  {
+    name: 'an author in another script gets the full name most forms hold, not a surname alone, capitals or a slip',
+    fn() {
+      const gogol = ['N.V. Gogol', 'Nikolai Vasil\'evich GOGOL', 'Gogol Nikolai', 'Nikolai Gogol', 'NIKOLAI GOGOL', 'Gogol', 'Nikolai V. Gogol', 'G Gogol', 'Nikolay Gogol'];
+      equal(nameInLatin('Николай Васильевич Гоголь', gogol), 'Nikolai Gogol');
+      equal(nameInLatin('Πλάτων', ['Platon', 'Plato', 'PLATO', 'Sir Plato', 'Plato Plato', 'Plato.']), 'Plato');
     },
   },
 ];
