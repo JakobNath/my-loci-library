@@ -10,7 +10,7 @@ import { makeId } from './core/ids.js';
 import { withField } from './core/records.js';
 import { ontoCurrent } from './core/merge.js';
 import { escapeHtml } from './core/html.js';
-import { SHARED_DEFAULTS, withDefaults, isAnotherCatalog, readSetupLink } from './core/settings.js';
+import { SHARED_DEFAULTS, withDefaults, isAnotherCatalog, readSetupLink, isCutSetupLink, CUT_LINK } from './core/settings.js';
 import { iconHtml, LOGO_HTML } from './ui/icons.js';
 import * as libraryScreen from './ui/library.js';
 import * as bookScreen from './ui/book.js';
@@ -288,18 +288,22 @@ const actions = {
     const syncRepo = repo.trim();
     const syncKey = key.trim();
     if (syncing) { showNote('A sync is running. Try again in a moment.'); return; }
+    // Tried before it is kept: a slip in the name or the key must not take the
+    // place of a connection that works, nor count as another catalog next time.
     if (storage && isAnotherCatalog(state.device.syncRepo, syncRepo)) {
       if (!(await emptyForAnotherCatalog(syncRepo, syncKey))) return;
+    } else {
+      try {
+        const { connectToGitHub } = await import('./edges/sync-github.js');
+        await connectToGitHub({ repo: syncRepo, key: syncKey }).check();
+      } catch (error) {
+        const reason = error.status === 401 ? 'GitHub did not accept this key. Copy the whole code again (it starts with github_pat_), or share the setup link again.' : error.message;
+        showNote(`${reason} Nothing was changed.`);
+        return;
+      }
     }
     state.device = { ...state.device, syncRepo, syncKey };
     saveDeviceSettings(state.device);
-    try {
-      await (await syncConnection()).check();
-    } catch (error) {
-      state.syncStatus = error.message;
-      render();
-      return;
-    }
     await syncNow({ quiet: false });
   },
   syncNow: () => syncNow({ quiet: false }),
@@ -488,7 +492,10 @@ document.addEventListener('visibilitychange', () => {
  */
 function takeSetupLink() {
   const setup = readSetupLink(location.hash);
-  if (!setup) return false;
+  if (!setup) {
+    if (isCutSetupLink(location.hash)) { history.replaceState(null, '', '#/'); showNote(CUT_LINK); }
+    return false;
+  }
   history.replaceState(null, '', '#/settings/advanced');
   state.route = readRoute();
   if (setup.googleBooksKey) {
@@ -508,6 +515,7 @@ let shownHash = location.hash;
 let isGoingBack = false;
 const mayLeave = () => !draftNote || confirm(`${draftNote}\n\nLeave this screen without saving it?`);
 
+let scrollBeforeSearch = 0; // how far down the screen was when a search began
 let libraryScroll = 0; // how far down the Library was, to return there after looking at a book
 
 addEventListener('hashchange', () => {
@@ -537,8 +545,12 @@ addEventListener('hashchange', () => {
 search.addEventListener('input', () => {
   if (!mayLeave()) { search.value = ''; return; }
   draftNote = '';
+  // Results start at the top; an emptied box gives the screen back where it was.
+  const wasSearching = Boolean(state.query.trim());
+  if (!wasSearching) scrollBeforeSearch = scrollY;
   state.query = search.value;
   render();
+  scrollTo(0, state.query.trim() ? 0 : scrollBeforeSearch);
 });
 
 // Search results stand in place of a screen without changing the address, so

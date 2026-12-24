@@ -127,14 +127,16 @@ export function translationStepHtml(book, isTranslated, languageChoices = []) {
 // lines: the works, as parseContentsLines or a collection's cards give them.
 export function workTranslatorsStepHtml(book, lines) {
   const names = typedNames(book.translator);
-  const chosen = new Map((book.workTranslators || []).map(row => [normalizeForSearch(row.title), row.translator]));
+  // By title and author: Sophocles' and Euripides' Electra are two works.
+  const keyOf = (title, author) => `${normalizeForSearch(title)}|${normalizeForSearch(author || '')}`;
+  const chosen = new Map((book.workTranslators || []).map(row => [keyOf(row.title, row.author), row.translator]));
   const rowsHtml = lines.map(line => {
-    const title = normalizeForSearch(line.title);
-    const translator = chosen.has(title) ? chosen.get(title) : line.translator || '';
+    const work = keyOf(line.title, line.author);
+    const translator = chosen.has(work) ? chosen.get(work) : line.translator || '';
     const options = [...new Set(['', ...names, translator])];
     const optionsHtml = options.map(name => `<option value="${attr(name)}"${name === translator ? ' selected' : ''}>${escapeHtml(name || 'Not known, or all of them')}</option>`).join('');
     const label = line.author ? `${line.title} · ${line.author}` : line.title;
-    return `<label class="field">${escapeHtml(label)}<select name="workTranslator" data-title="${attr(line.title)}">${optionsHtml}</select></label>`;
+    return `<label class="field">${escapeHtml(label)}<select name="workTranslator" data-title="${attr(line.title)}" data-author="${attr(line.author)}">${optionsHtml}</select></label>`;
   }).join('');
   return `<h2 class="step-title">Who translated each work?</h2>
     <p class="step-hint">${escapeHtml('Shown on the book page beside each work, for citing one work from the book. Optional; it can be changed later under "Edit the works".')}</p>
@@ -161,7 +163,8 @@ export function copyStepHtml(book) {
 export function readQuestions(book, stepArea) {
   const value = name => ((stepArea.querySelector(`[name="${name}"]`) || {}).value || '').trim();
   if (book.step === 'language') {
-    if (value('originalLanguage')) book.language = value('originalLanguage');
+    // The box shows a language with no chip of its own, so emptying it takes that language back.
+    if (value('originalLanguage') || !LANGUAGES.includes(book.language)) book.language = value('originalLanguage');
     if (stepArea.querySelector('[name="originalTitle"]')) book.originalTitle = value('originalTitle');
   }
   if (book.step === 'subjects') {
@@ -179,7 +182,9 @@ export function readQuestions(book, stepArea) {
     book.editors = value('editors');
   }
   if (book.step === 'translators') {
-    book.workTranslators = [...stepArea.querySelectorAll('[name="workTranslator"]')].map(select => ({ title: select.dataset.title, translator: select.value }));
+    book.workTranslators = [...stepArea.querySelectorAll('[name="workTranslator"]')].map(select => ({ title: select.dataset.title, author: select.dataset.author, translator: select.value }));
+    // Kept on the cards too, so a title corrected afterwards keeps its translator.
+    (book.cards || []).filter(card => card.title.trim()).forEach((card, i) => { if (book.workTranslators[i]) card.translator = book.workTranslators[i].translator; });
   }
   if (book.step === 'copy') {
     for (const name of ['acquired', 'price', 'value']) book.copy[name] = value(name);

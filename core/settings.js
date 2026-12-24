@@ -83,6 +83,12 @@ export function readSetupLink(hash) {
   return { repo, key, googleBooksKey: (params.get('google') || '').trim() };
 }
 
+/** What to say when a setup link did not come through whole. */
+export const CUT_LINK = 'This setup link is not complete; a message may have cut it. On the other device, share it again, and copy the whole link.';
+
+/** Whether a text is a setup link that lost its end on the way (no key, or none at all). */
+export const isCutSetupLink = text => /#\/connect(\?|$)/.test(text || '') && !readSetupLink(text.slice(text.indexOf('#')));
+
 /**
  * The likely data repository for an app served from "<owner>.github.io":
  * "<owner>/my-loci-library-data", the name the setup guide uses. Elsewhere ''.

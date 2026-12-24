@@ -121,6 +121,9 @@ export function withSearchText(library) {
 /** How an author sorts: their sort form, or their last name first. */
 export function sortNameOf(author) {
   if (author.sortName) return author.sortName;
+  // "Martin Luther King Jr." sorts under King.
+  const suffix = author.name.match(/,?\s+((?:Jr|Sr)\.?)$/i);
+  if (suffix) return `${sortNameOf({ name: author.name.slice(0, suffix.index) })}, ${suffix[1]}`;
   const words = author.name.trim().split(/\s+/);
   return words.length > 1 ? `${words[words.length - 1]}, ${words.slice(0, -1).join(' ')}` : author.name;
 }
@@ -262,7 +265,7 @@ export function filterChoices(entries) {
     entry.categories.forEach(category => categories.add(category));
     entry.tags.forEach(tag => tags.add(tag));
   }
-  const byText = (a, b) => a.localeCompare(b);
+  const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true }); // Case 2 before Case 10
   return {
     locations: [...locations.values()].sort((a, b) => byText(a.join(' › '), b.join(' › '))),
     categories: [...categories].sort(byText),

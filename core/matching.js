@@ -9,6 +9,32 @@ import { surnameLast } from './contents.js';
 // Titles compared without case, accents, punctuation or a leading article.
 const titleKey = title => normalizeForSearch(title).replace(/^(the|a|an) /, '');
 
+// The numbers in a title, Roman ones too: "Henry IV, Part 1" and "Part 2" are two works, however alike.
+const numbersIn = title => normalizeForSearch(title).split(' ').filter(word => /^(\d+|[ivxlc]+)$/.test(word)).join(' ');
+
+// How many letters must be added, dropped or changed to make one text the other.
+function lettersApart(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/**
+ * Whether one title looks like the other corrected or written more fully
+ * ("Alecestic" and "Alcestis"; "Phaedo" and "Phaedo, or On the Soul"), not
+ * another work's: at most a quarter of the letters differ, or one begins the other.
+ */
+export function titlesAlike(a, b) {
+  const [x, y] = [titleKey(a), titleKey(b)];
+  if (!x || !y || numbersIn(a) !== numbersIn(b)) return false;
+  if (`${x} `.startsWith(`${y} `) || `${y} `.startsWith(`${x} `)) return true;
+  return lettersApart(x, y) <= Math.max(x.length, y.length) / 4;
+}
+
 /**
  * Editions already in the catalog with this ISBN, as their main ISBN or as
  * one of the others printed in them (a British ISBN beside the American).

@@ -6,14 +6,14 @@
 
 import { escapeHtml } from '../core/html.js';
 import { FORMAT_VERSION } from '../core/records.js';
-import { SORTS, missingDetails } from '../core/library.js';
+import { SORTS, VIEW_DEFAULTS, missingDetails } from '../core/library.js';
 import { trashedItems, restoreBook, trashRecord } from '../core/trash.js';
 import { renderLists } from './lists.js';
 import { iconHtml } from './icons.js';
 import { saveFile } from './save-file.js';
 import { lastBackupLine, archiveReminder } from '../core/backup-status.js';
 import { checkGoogleBooksKey } from '../edges/lookup-googlebooks.js';
-import { setupLink, readSetupLink, guessDataRepo } from '../core/settings.js';
+import { setupLink, readSetupLink, isCutSetupLink, CUT_LINK, guessDataRepo } from '../core/settings.js';
 import { guideHtml } from './field-help.js';
 
 export const APP_VERSION = '1.31.0';
@@ -215,6 +215,7 @@ export function render(container, state, actions) {
     const pasted = String(form.get('key')).trim();
     const hash = pasted.slice(pasted.indexOf('#'));
     if (pasted.includes('#') && readSetupLink(hash)) { location.hash = hash; return; }
+    if (isCutSetupLink(pasted)) { actions.showNote(CUT_LINK); return; }
     actions.connectSync(String(form.get('repo')), String(form.get('key')) || device.syncKey || '');
   };
   // Step 2 names the catalog as it is typed in step 1.
@@ -236,7 +237,8 @@ export function render(container, state, actions) {
     if (event.target.closest('[data-share-setup]')) { shareSetupLink(container, device); return; }
     if (event.target.closest('[data-needs-details]')) {
       event.preventDefault();
-      actions.setDevice({ needsDetails: true, medium: 'physical', status: 'owned', filtersOpen: true });
+      // Any other filter left on would hide some of the books just counted.
+      actions.setDevice({ ...VIEW_DEFAULTS, sort: device.sort, needsDetails: true, filtersOpen: true });
       actions.go('#/');
       return;
     }

@@ -7,6 +7,7 @@ import { parseDating, isRevised, opinionsOf, revisedDating, workingDating, revis
 import { parseContentsLines, contentsLine, typedNames, surnameLast } from './contents.js';
 import { normalizeForSearch } from './search.js';
 import { trashRecord } from './trash.js';
+import { titlesAlike } from './matching.js';
 
 /**
  * An ISBN as 13 digits, from what was typed or scanned (ISBN-10 is converted).
@@ -208,7 +209,31 @@ function authorMatcher(authors, records, { newId, now }) {
     }
     return idOf(name);
   });
-  return { idOf, authorIds };
+  // An author's own name spelled another way ("Søren" for "Soren", "J. R. R." for "J.R.R.") on a book
+  // of theirs is a correction, and corrects the author everywhere; typed all in small letters it is only quick typing.
+  const respell = (names, heldIds) => {
+    for (const name of names.map(text => text.trim())) {
+      const author = authors.find(record => heldIds.includes(record.id) && record.name !== name && name !== name.toLowerCase() && key(record.name) === key(name));
+      if (author && !records.some(record => record.id === author.id)) records.push(withField(author, 'name', name, now));
+    }
+  };
+  // The names of a box: "Karl Marx and Friedrich Engels" is two, unless an author of that whole name is held.
+  const namesIn = names => names.flatMap(name => (idOf(name) ? [name] : typedNames(name)));
+  return { idOf, authorIds, respell, namesIn };
+}
+
+/**
+ * What is wrong with a place typed in its four boxes: one left empty before a
+ * filled one, which would move the later ones up (a Case saved as the Room).
+ * @param {string[]} parts place, room, case and shelf as typed
+ * @returns {string|null}
+ */
+export function locationProblem(parts) {
+  const names = ['Place', 'Room', 'Case', 'Shelf'];
+  const typed = parts.map(part => String(part ?? '').trim());
+  const last = typed.findLastIndex(Boolean);
+  const gap = typed.findIndex((part, i) => !part && i < last);
+  return gap === -1 ? null : `${names[gap]} is empty while ${names[last]} is filled in. Fill in ${names[gap]} too (any name will do), or empty the boxes after it.`;
 }
 
 // A contents box read back, one work per line. A line left as the form wrote it
@@ -227,8 +252,10 @@ function linesOfBox(text, works, written) {
 // Which of a book's works each contents line stands for, when the book is
 // edited. Title and authors together come first, so two works with one title
 // (Sophocles' and Euripides' Electra) stay apart; a line whose author was
-// changed is then found by its title. Each work is taken once.
-function worksForLines(lines, works, sameAuthors) {
+// changed is then found by its title, and one whose title was corrected by its
+// likeness to the old one, so the work keeps its date, language and tags. Each work is taken once.
+// `standsFor`: the one work a book held stood for the whole of it, so no line is that work corrected.
+function worksForLines(lines, works, sameAuthors, standsFor) {
   const free = new Set(works.filter(work => !lines.some(line => line.work === work)));
   const take = test => {
     const work = [...free].find(test);
@@ -236,7 +263,8 @@ function worksForLines(lines, works, sameAuthors) {
     return work;
   };
   const exact = lines.map(line => line.work || take(work => key(work.title) === key(line.title) && sameAuthors(work, line)));
-  return lines.map((line, i) => exact[i] || take(work => key(work.title) === key(line.title)));
+  const titled = lines.map((line, i) => exact[i] || take(work => key(work.title) === key(line.title)));
+  return standsFor ? titled : lines.map((line, i) => titled[i] || take(work => titlesAlike(work.title, line.title)));
 }
 
 // The form has no box for pieces (the short items of a known set's volume),
@@ -321,6 +349,12 @@ export function formFromWish(wish) {
   };
 }
 
+// The people named for a book: two names in one box ("Pevear and Volokhonsky") are two people; one saved as it stands is let be.
+function contributorsOf(people, old) {
+  return people.filter(person => person.name.trim()).flatMap(person => (old.some(other => other.name === person.name)
+    ? [person] : typedNames(person.name).map(name => ({ ...person, name }))));
+}
+
 /**
  * Build the records for one book from the form.
  * @param {object} form the values typed (see ui/edit.js for its shape); contentsLines, from the add
@@ -330,6 +364,7 @@ export function formFromWish(wish) {
  *   works: every work by ID, needed when form.workId or form.sameWorks links the book to existing works;
  *   setWorks: the works of our other volumes of the same known set (form.knownWorks), so a work
  *   spanning volumes stays one work;
+ *   sets: every set's own record, so a set title typed links the book to it;
  *   usedElsewhere: whether another book holds a work, so a work this book no longer lists is
  *   trashed only when nothing else holds it (without it, nothing is trashed)
  * @returns {{ records: object[], editionId: string|null, problems: string[] }}
@@ -370,7 +405,8 @@ export function recordsFromForm(form, existing, context) {
     }
   }
 
-  const { idOf, authorIds } = authorMatcher(authors, records, { newId, now });
+  const { idOf, authorIds, respell, namesIn } = authorMatcher(authors, records, { newId, now });
+  const bookAuthors = namesIn(form.authors);
 
   // Works: one for a single book, or one per contents line for an anthology.
   const oldWorks = existing ? existing.works : [];
@@ -398,15 +434,23 @@ export function recordsFromForm(form, existing, context) {
       const ids = namesOn(line).map(idOf);
       return ids.length === work.authors.length && ids.every(id => work.authors.includes(id));
     };
-    const matches = worksForLines(lines, oldWorks, sameAuthors);
+    const matches = worksForLines(lines, oldWorks, sameAuthors, heldOne && oldWorks.some(work => work.title === existing.edition.title));
     // The works of a known set's volume (core/known-sets.js), when the contents came from its list.
     const knownSet = form.knownWorks || { set: '', works: [] };
     // A work's own translator: chosen for it while adding (form.workTranslators, where a row left at
     // "Not known" means none), else typed on its line ("— trans. Edward Sittler"), else the known set's list's.
     const translatorOf = (line, listed) => {
-      const chosen = (form.workTranslators || []).find(row => key(row.title) === key(line.title));
+      const chosen = (form.workTranslators || []).find(row => key(row.title) === key(line.title) && (row.author === undefined || key(row.author) === key(line.author || '')));
       if (chosen) return chosen.translator || null;
       return line.translator || (listed && listed.translator) || null;
+    };
+    // A work already held takes the date given now only when it has none yet; its own is never replaced here.
+    const noteOf = (line, listed) => (listed && line.date === listed.date ? `from the ${knownSet.set} list` : '');
+    const dateIfNone = (work, line, listed) => {
+      if (work.datings.length || !line.date) return;
+      const reading = datingsFromRows([{ text: line.date, working: true, note: noteOf(line, listed) }]);
+      problems.push(...reading.problems);
+      if (reading.datings.length) records.push(withField(work, 'datings', reading.datings, now));
     };
     for (const [i, line] of lines.entries()) {
       const match = matches[i];
@@ -423,6 +467,7 @@ export function recordsFromForm(form, existing, context) {
       const inSet = listed && !match
         && (context.setWorks || []).find(work => key(work.title) === key(line.title) && sameAuthors(work, line));
       if (inSet) {
+        dateIfNone(inSet, line, listed);
         contents.push({ work: inSet.id, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: null, pages: listed.pages || null, cite: false });
         continue;
       }
@@ -431,16 +476,18 @@ export function recordsFromForm(form, existing, context) {
       const joined = form.sameWorks && !match
         && context.works && context.works.get(form.sameWorks[key(line.title)]);
       if (joined) {
+        dateIfNone(joined, line, listed);
         contents.push({ work: joined.id, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: null, pages: (listed && listed.pages) || null, cite: false });
         continue;
       }
       const ids = authorIds(namesOn(line));
-      const note = listed && line.date === listed.date ? `from the ${knownSet.set} list` : '';
+      const note = noteOf(line, listed);
       const fresh = { work: null, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: null, pages: (listed && listed.pages) || null, cite: false };
       if (match) {
         // A work the book already holds: only what the line changed is changed.
+        respell(namesOn(line), match.authors);
         const datings = line.date ? withWorkingDate(match, line.date, problems) : match.datings;
-        const work = update(match, { title: line.title, authors: heldOne && !line.author ? authorIds(form.authors) : ids, datings, ...heldValues }, now);
+        const work = update(match, { title: line.title, authors: heldOne && !line.author ? authorIds(bookAuthors) : ids, datings, ...heldValues }, now);
         if (work !== match) records.push(work);
         // A translator the line names replaces the old one; a line without one keeps it
         // (it is cleared on "Works in this book", so an edit never loses one by accident).
@@ -493,9 +540,11 @@ export function recordsFromForm(form, existing, context) {
     problems.push(...reading.problems, ...revision.problems);
     // The form has no box for the work's own title. It follows the book's title while the two
     // were the same; a work with its own title ("Confessions", shared by two books) keeps it.
-    const ownTitle = old && old.title !== existing.edition.title ? old.title : '';
+    const isShared = Boolean(old && context.usedElsewhere && context.usedElsewhere(old.id));
+    const ownTitle = old && (isShared || old.title !== existing.edition.title) ? old.title : '';
+    if (old) respell(bookAuthors, old.authors);
     const values = {
-      title: form.work.title || ownTitle || form.title.trim(), authors: authorIds(form.authors),
+      title: form.work.title || ownTitle || form.title.trim(), authors: authorIds(bookAuthors),
       originalTitle: form.work.originalTitle || null, originalLanguage: form.work.originalLanguage || null,
       datings: revision.datings, category: form.work.category || null, tags: form.work.tags,
     };
@@ -517,8 +566,9 @@ export function recordsFromForm(form, existing, context) {
   const editionValues = {
     title: form.title.trim(), subtitle: form.subtitle || null, contents,
     // Said to hold several works, until two are listed or the box is unticked (format 8).
-    contentsToCome: form.contents !== null && contents.length < 2,
-    contributors: form.contributors.filter(person => person.name.trim()),
+    // A volume its set's own list gives one work (Luther's Works 1) is listed in full.
+    contentsToCome: form.contents !== null && contents.length < 2 && !(contents.length && form.knownWorks && form.knownWorks.works.length === 1),
+    contributors: contributorsOf(form.contributors, existing ? existing.edition.contributors : []),
     publisher: form.publisher || null, place: form.place || null, year: form.year ? Number(form.year) : null,
     editionStatement: form.editionStatement || null,
     series: form.series || null, seriesNumber: form.seriesNumber || null, set: form.set || null, volume: form.volume || null,
@@ -531,11 +581,16 @@ export function recordsFromForm(form, existing, context) {
   // one, kept when editing, and dropped when the set's title is changed to
   // another set's, since the volume then belongs elsewhere.
   if (form.setRecord !== undefined) editionValues.setRecord = form.setRecord || null;
-  else if (existing && existing.edition.setRecord && (form.set || null) !== existing.edition.set) editionValues.setRecord = null;
+  else if (existing && (form.set || null) !== existing.edition.set) {
+    const set = form.set && (context.sets || []).find(record => key(record.title) === key(form.set));
+    editionValues.setRecord = set ? set.id : null;
+  }
   const edition = existing ? update(existing.edition, editionValues, now) : newRecord('edition', newId(), now, editionValues);
   if (!existing || edition !== existing.edition) records.push(edition);
 
   const copyForm = form.copy;
+  const placeProblem = locationProblem(copyForm.location);
+  if (placeProblem) return { records: [], editionId: null, problems: [placeProblem] };
   const value = copyForm.value === '' ? null : Number(copyForm.value);
   const oldCopy = existing && existing.copy;
   // Entries ticked for deletion in the form go first (PLAN.md: "history can be deleted").
@@ -551,6 +606,8 @@ export function recordsFromForm(form, existing, context) {
     markings: copyForm.markings, notes: copyForm.notes, status: copyForm.status,
     ...(copyForm.shelfOrder !== undefined ? { shelfOrder: copyForm.shelfOrder || null } : {}),
   };
+  // Shelf orders of two shelves say nothing about each other: a copy put elsewhere goes last there.
+  if (oldCopy && copyForm.shelfOrder === undefined && copyValues.location.join('\n') !== oldCopy.location.join('\n')) copyValues.shelfOrder = null;
   const copy = oldCopy ? update(oldCopy, copyValues, now) : newRecord('copy', newId(), now, { ...copyValues, edition: edition.id, added: today });
   if (copy !== oldCopy) records.push(copy);
   return { records, editionId: edition.id, problems };
@@ -583,9 +640,10 @@ const ROMAN_LABEL = /^[IVXLC]+$/;
  */
 export function volumesFromLines(text, setTitle) {
   return String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean).map(line => {
-    const [first, ...rest] = line.split(/\s+/);
-    if (!/\d/.test(first) && !ROMAN_LABEL.test(first)) return { volume: '', title: line };
+    // "Vol. 1 Plato" as "1 Plato".
+    const [first, ...rest] = line.replace(/^vol(?:ume|\.)?\s+(?=[\dIVXLC])/i, '').split(/\s+/);
     const volume = first.replace(/[.:,]$/, '');
+    if (!/\d/.test(volume) && !ROMAN_LABEL.test(volume)) return { volume: '', title: line };
     const title = rest.join(' ').replace(/^[-–—:]\s*/, '');
     return { volume, title: title || `${setTitle}, vol. ${volume}` };
   });
@@ -656,7 +714,7 @@ export function isBookBarcode(code) {
  */
 export function worksFromRows(rows, same, works, { newId, now, authors }) {
   const records = [];
-  const { authorIds } = authorMatcher(authors, records, { newId, now });
+  const { authorIds, respell } = authorMatcher(authors, records, { newId, now });
   const nameOf = new Map(authors.map(author => [author.id, author.name]));
   const sharedAuthor = typedNames(same.author);
   const problems = [];
@@ -678,6 +736,7 @@ export function worksFromRows(rows, same, works, { newId, now, authors }) {
       const held = typedNames(work.authors.map(id => nameOf.get(id) || '').join(';'));
       if (!typed.length && !row.isAnonymous && sharedAuthor.length) values.authors = authorIds(sharedAuthor);
       else if (typed.map(key).join(';') !== held.map(key).join(';')) values.authors = authorIds(typed);
+      else respell(typed, work.authors);
     }
     const opinions = opinionsOf(work);
     if (opinions.length <= 1) {

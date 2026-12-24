@@ -30,7 +30,7 @@ export function editionStepHtml(book) {
   const problemsHtml = (book.editionProblems || []).map(problem => `<p class="step-hint is-missing">${escapeHtml(problem)}</p>`).join('');
   return `<h2 class="step-title">Title page and copyright page</h2>
     <p class="step-hint">Check these against the title page and the page behind it. A box outlined in color is still empty: fill it in, or Next offers "Don't know or not printed".</p>
-    <form class="form">${problemsHtml}${rowsHtml}
+    <form class="form">${problemsHtml}${book.heldText ? `<p class="step-hint is-missing">${escapeHtml(`You already have this edition: ${book.heldText}. Next adds this one as a separate book.`)} <button type="button" class="chip" data-action="copy-instead">Add another copy instead</button></p>` : ''}${rowsHtml}
       <p><button type="button" class="link" data-action="add-publisher">Add another publisher</button></p>
       <div class="field-row">${fieldHtml('Year of this edition or printing', 'year', found.year, { missing: !found.year, type: 'number' })}`
     + `${fieldHtml('First edition\'s year', 'firstPrinted', found.firstPrinted, { missing: !found.firstPrinted, type: 'number', help: true, hint: 'The year this book first came out, in any edition.' })}</div>

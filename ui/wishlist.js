@@ -13,6 +13,7 @@ import { textKey, compareKeys, sortNameOf } from '../core/library.js';
 import { wishFromForm, isbnInText } from '../core/entry.js';
 import { combineFound } from '../core/lookup.js';
 import { trashRecord } from '../core/trash.js';
+import { tidyPeople } from '../core/people.js';
 import { searchOpenLibrary, lookUpOpenLibrary, downloadOpenLibraryCover, openLibraryCoverUrlById } from '../edges/lookup-openlibrary.js';
 import { lookUpGoogleBooks } from '../edges/lookup-googlebooks.js';
 import { fillImages } from './images.js';
@@ -97,7 +98,7 @@ export function render(container, state, actions) {
   // Each known set we hold at least one volume of, with the volumes missing.
   function gaps() {
     return knownSets.map(set => {
-      const held = state.library.entries.filter(entry => entry.edition.set && normalizeForSearch(entry.edition.set) === normalizeForSearch(set.set)).map(entry => entry.edition.volume || '');
+      const held = state.library.entries.filter(entry => entry.owned && entry.edition.set && normalizeForSearch(entry.edition.set) === normalizeForSearch(set.set)).map(entry => entry.edition.volume || '');
       return { set, held, missing: held.length ? setGaps(set, held).missing : [] };
     }).filter(gap => gap.missing.length);
   }
@@ -178,7 +179,8 @@ export function render(container, state, actions) {
     }
     if (mine !== asked) return;
     if (isbn && !found && !title) { findStatus(`No book with ISBN ${isbn} was found. Type its title instead, or type it in yourself.`); return; }
-    const book = found || {};
+    // An editor or translator a record lists as author is put in the right place, as when a book is added.
+    const book = tidyPeople(found, { known: [...state.library.authorsById.values()].map(author => author.name) }) || {};
     const coverUrl = cover ? openLibraryCoverUrlById(cover) : book.cover && book.cover.url;
     let picture = await coverFor(coverUrl, cover ? 'openlibrary' : book.cover && book.cover.source, book.cover && book.cover.waiting && !cover);
     // No cover for this exact edition: the cover Open Library shows for the work is close enough for a wish.
@@ -188,6 +190,7 @@ export function render(container, state, actions) {
     }
     draft = {
       values: { title: book.title || title, subtitle: book.subtitle || '', authors: (book.authors && book.authors.length ? book.authors : authors).join('; '), translator: translatorsOf(book.contributors || []), publisher: book.publisher || '', isbn: isbn || '', notes: '' },
+      others: (book.contributors || []).filter(person => person.role !== 'translator' && person.role !== 'author'), // an editor has no box, and is kept
       cover: picture,
     };
     if (mine !== asked) return;
@@ -278,6 +281,7 @@ export function render(container, state, actions) {
     }
     const cover = !existing && draft && draft.cover;
     const imageId = cover ? actions.newId() : null;
+    if (!existing && draft && draft.others) record.contributors = [...draft.others, ...record.contributors];
     const saved = cover ? { ...record, images: [{ id: imageId, kind: 'cover', source: cover.source, color: cover.files ? cover.files.color : null, ratio: cover.files ? cover.files.ratio : null, master: false, waiting: cover.waiting || null }] } : record;
     if (await actions.saveRecords([saved])) {
       if (cover && cover.files) actions.saveImageFiles(imageId, cover.files);

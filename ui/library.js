@@ -13,6 +13,7 @@ import { showLongList } from './long-list.js';
 import { fillImages } from './images.js';
 
 const MEDIUMS = [['physical', 'Physical'], ['logos', 'Logos'], ['all', 'All']];
+const SHOWN_RESULTS = 50; // search results drawn at once
 const TILE_WIDTH = { small: 110, medium: 150, large: 200 };
 
 function tileHtml(entry, style) {
@@ -24,7 +25,7 @@ function tileHtml(entry, style) {
 function rowHtml(entry, style) {
   return `<a class="row${entry.owned ? '' : ' is-gone'}" href="#/book/${escapeHtml(entry.id)}">${coverHtml(entry, 's')}`
     + `<span class="row-main"><span class="row-title">${escapeHtml(shownTitle(entry.edition))}</span>`
-    + `<span class="row-author">${escapeHtml(entry.authorLine)} ${badgesHtml(entry)}</span></span>`
+    + `<span class="row-author">${badgesHtml(entry)} ${escapeHtml(entry.authorLine)}</span></span>`
     + `<span class="row-date">${dateLineHtml(entry, style)}</span></a>`;
 }
 
@@ -149,15 +150,17 @@ export function render(container, state, actions) {
 
 /** Search results, drawn in place of the screen while the search box has text. */
 export function renderSearch(container, state, actions) {
-  const results = searchEntries(state.library, state.query);
+  // One more than is shown is asked for, to know whether there are more.
+  const matches = searchEntries(state.library, state.query, SHOWN_RESULTS + 1);
+  const results = matches.slice(0, SHOWN_RESULTS);
   const wishes = state.library.wishlist.filter(wish => matchesSearch(wish.searchText, state.query)).map(wish => wish.item);
   const total = results.length + wishes.length;
-  const countHtml = escapeHtml(`${total ? `${total} found` : 'Nothing found'}${results.length >= 50 ? ' · showing the first 50' : ''}`);
+  const countHtml = escapeHtml(`${matches.length > SHOWN_RESULTS ? `More than ${total} found · showing the first ${SHOWN_RESULTS} books` : total ? `${total} found` : 'Nothing found'}`);
   const resultsHtml = results.map(entry => rowHtml(entry, state.settings.dateStyle)).join('');
   // A wishlist item has its own cover, drawn like a book's.
   const wishCoverHtml = item => coverHtml({ id: item.id, owned: true, isWish: true, edition: { title: item.title, images: item.images }, authorLine: item.authors.join(', ') }, 's');
   const wishesHtml = wishes.map(item => `<a class="row" href="#/wishlist">${wishCoverHtml(item)}<span class="row-main"><span class="row-title">${escapeHtml(item.title)}</span>`
-    + `<span class="row-author">${escapeHtml(item.authors.join(', '))} <span class="badge badge-wish">Wishlist</span></span></span><span></span></a>`).join('');
+    + `<span class="row-author"><span class="badge badge-wish">Wishlist</span> ${escapeHtml(item.authors.join(', '))}</span></span><span></span></a>`).join('');
   // Pieces inside books (poems, hymns, sermons) stay folded under the results, so everyday searches stay plain.
   const inside = searchPieces(state.library, state.query);
   const insideHtml = inside.length ? `<details class="block"><summary>${escapeHtml(`Also inside books: ${inside[0].piece.title} — ${inside[0].entry.edition.title}${inside.length > 1 ? `, and ${inside.length - 1} more` : ''}`)}</summary>`

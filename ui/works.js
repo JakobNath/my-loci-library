@@ -101,6 +101,8 @@ export function render(container, state, actions) {
   wireSuggestions(form, catalogNames(state));
   form.querySelectorAll('[name="dating"]').forEach(showPreview);
   container.oninput = event => {
+    // Once something is typed, leaving the page asks first (main.js).
+    actions.setDraft('What you typed for these works is not saved yet.');
     if (event.target.name === 'dating') showPreview(event.target);
     if (event.target.name === 'author') setAnonymous(event.target.closest('[data-row]'), false);
   };
@@ -143,6 +145,7 @@ export function render(container, state, actions) {
       return;
     }
     if (!result.records.length || await actions.saveRecords(result.records, { drawn: [entry.edition, ...works] })) {
+      actions.setDraft('');
       const saved = result.records.filter(record => record.type === 'work').length;
       const note = [saved ? `${saved} ${saved === 1 ? 'work' : 'works'}` : '', edition !== entry.edition ? 'the translators and texts' : ''].filter(Boolean).join(' and ');
       actions.showNote(note ? `Saved ${note}` : 'Nothing was changed');

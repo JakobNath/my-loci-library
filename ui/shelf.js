@@ -9,6 +9,7 @@ import { shownTitle, isInside } from '../core/library.js';
 import { keysAfterMove } from '../core/shelf-order.js';
 import { moveShelf, viewAfter } from '../core/lists.js';
 import { withField } from '../core/records.js';
+import { locationProblem } from '../core/entry.js';
 import { iconHtml } from './icons.js';
 import { fillImages } from './images.js';
 import { fieldHtml } from './add-questions.js';
@@ -76,7 +77,7 @@ export function render(container, state, actions) {
     const copies = state.library.entries.flatMap(entry => entry.copies).filter(copy => copy.status === 'owned' && copy.location.length);
     const counts = new Map();
     for (const copy of copies) counts.set(copy.location.join(' › '), (counts.get(copy.location.join(' › ')) || 0) + 1);
-    const shelvesHtml = [...counts].sort().map(([name, count]) => `<a class="row" href="#/shelf/${encodeURIComponent(name)}"><span>${iconHtml('shelf')}</span>`
+    const shelvesHtml = [...counts].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, count]) => `<a class="row" href="#/shelf/${encodeURIComponent(name)}"><span>${iconHtml('shelf')}</span>`
       + `<span class="row-main"><span class="row-title">${escapeHtml(name)}</span></span><span class="row-date">${count}</span></a>`).join('');
     container.innerHTML = `<a class="back" href="#/">${iconHtml('back')} Library</a><div class="page-head"><h1 class="page-title">Shelves</h1></div>`
       + `<div class="list shelf-names">${shelvesHtml || '<p class="empty">No books have a location yet.</p>'}</div>`
@@ -103,12 +104,13 @@ export function render(container, state, actions) {
   }
 
   function wireMoveForm(form, from) {
-    const typed = () => [...form.querySelectorAll('[name="where"]')].map(input => input.value.trim()).filter(Boolean);
+    const boxes = () => [...form.querySelectorAll('[name="where"]')].map(input => input.value.trim());
+    const typed = () => boxes().filter(Boolean);
     const preview = form.querySelector('[data-move-preview]');
     const showPreview = () => {
       const to = typed();
       const there = shown(to) === shown(from) ? 0 : standingAt(to);
-      preview.textContent = !to.length ? 'Type at least a place.' : shown(to) === shown(from) ? ''
+      preview.textContent = locationProblem(boxes()) ? locationProblem(boxes()) : !to.length ? 'Type at least a place.' : shown(to) === shown(from) ? ''
         : `${booksText(standingAt(from))} will stand in “${shown(to)}”${there ? `, after the ${booksText(there)} already there` : ''}.`;
     };
     wireSuggestions(form, catalogNames(state));
@@ -116,7 +118,7 @@ export function render(container, state, actions) {
     form.onsubmit = event => {
       event.preventDefault();
       const to = typed();
-      if (!to.length) { showPreview(); return; }
+      if (!to.length || locationProblem(boxes())) { showPreview(); return; }
       if (shown(to) === shown(from)) { moving = false; draw(); return; }
       moveTo(from, to, `Now “${shown(to)}”.`, `#/shelf/${encodeURIComponent(shown(to))}`);
     };

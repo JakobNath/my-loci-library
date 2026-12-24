@@ -32,13 +32,19 @@ export function normalizeForSearch(text) {
 // Words with an apostrophe inside, straight or curly: "Gulliver's", "O’Connor".
 const WITH_APOSTROPHE = /[^\s'’‘ʼ]+(?:['’‘ʼ][^\s'’‘ʼ]+)+/g;
 
+// Initials with their full stops: "C. S. Lewis", "J.R.R. Tolkien".
+const INITIALS = /(?<!\p{L})\p{Lu}\.(?:\s?\p{Lu}\.)+/gu;
+
 /**
  * Text to be searched, normalized. A word with an apostrophe is there twice, as
- * "gulliver s" and as "gullivers", since a phone's typing often leaves the apostrophe out.
+ * "gulliver s" and as "gullivers", since a phone's typing often leaves the
+ * apostrophe out; and so are initials, as "c s" and as "cs".
  */
 export function searchable(text) {
-  const words = String(text ?? '').match(WITH_APOSTROPHE);
-  return normalizeForSearch(words ? `${text} ${words.join(' ').replace(/['’‘ʼ]/g, '')}` : text);
+  const plain = String(text ?? '');
+  const words = (plain.match(WITH_APOSTROPHE) || []).map(word => word.replace(/['’‘ʼ]/g, ''));
+  const initials = (plain.match(INITIALS) || []).map(letters => letters.replace(/[.\s]/g, ''));
+  return normalizeForSearch([plain, ...words, ...initials].join(' '));
 }
 
 /**
@@ -51,7 +57,10 @@ export function queryWords(query) {
   const plain = String(query ?? '').replace(/[\s-]/g, '');
   if (/^97[89]\d{10}$/.test(plain)) return [plain];
   if (/^\d{9}[\dX]$/i.test(plain)) return [`978${plain.slice(0, 9)}`];
-  return normalizeForSearch(query).split(' ').filter(Boolean);
+  const words = normalizeForSearch(query).split(' ').filter(Boolean);
+  // "Agnes Grey and the Tenant" finds "Agnes Grey & The Tenant": an "and" beside other words is not asked for.
+  const others = words.filter(word => word !== 'and');
+  return others.length ? others : words;
 }
 
 /**

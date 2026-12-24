@@ -52,7 +52,7 @@ export function listValues(records, kind) {
     }
   }
   const text = value => (Array.isArray(value) ? value.join(' › ') : value);
-  return [...counts.values()].sort((a, b) => text(a.value).localeCompare(text(b.value)));
+  return [...counts.values()].sort((a, b) => text(a.value).localeCompare(text(b.value), undefined, { numeric: true }));
 }
 
 /**

@@ -145,6 +145,9 @@ How typed dates are read (the app shows its reading before saving):
 | 4th–5th c. | 301 | 500 | century |
 | after 1517 | 1517 | null | open |
 | before 1517 | null | 1517 | open |
+| before 2nd c. | null | 101 | open |
+| after 4th c. BC | −301 | null | open |
+| between 1912 and 1915 | 1912 | 1915 | range |
 | 1554– | 1554 | null | open |
 | c. 1200 BC | −1200 | −1200 | circa |
 | fl. 1150 | 1150 | 1150 | circa |

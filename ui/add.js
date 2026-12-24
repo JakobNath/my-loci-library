@@ -15,7 +15,7 @@
 // questions' own drawing is in ui/add-questions.js and ui/add-edition.js.
 
 import { escapeHtml } from '../core/html.js';
-import { isbn13, isbnInText, hasValidCheckDigit, heightFromCm, isBookBarcode, recordsFromForm, anotherCopy, volumesFromLines, nextVolumeLabel, withSetFacts } from '../core/entry.js';
+import { isbn13, isbnInText, hasValidCheckDigit, heightFromCm, locationProblem, isBookBarcode, recordsFromForm, anotherCopy, volumesFromLines, nextVolumeLabel, withSetFacts } from '../core/entry.js';
 import { editionsWithIsbn, suggestWorks, sameWikidataWorks } from '../core/matching.js';
 import { emptyFound, suggestOriginalDates } from '../core/lookup.js';
 import { mergeFound, withLibraryContents, withLibraryAuthors, isYearTooEarly, categoriesFromSubjects, startingBookLanguages, bookLanguageChoices, loebStyleTitle } from '../core/book-data.js';
@@ -67,6 +67,9 @@ export function render(container, state, actions) {
   // The set being added ("Adding a set", ui/add-set.js), until "Finish the set".
   // main.js keeps it while the app is open, so a look at the Library mid-set loses nothing.
   let setInfo = state.batchSet;
+  // The set may have been renamed on its own page since; its volumes go on under the new name.
+  const setNow = setInfo && setInfo.setRecord && state.records.get(setInfo.setRecord);
+  if (setNow && !setNow.trashed) setInfo = { ...setInfo, title: setNow.title };
   const keepSet = set => { setInfo = set; actions.setBatchSet(set); };
   const added = [];
   // The known sets' lists (ui/known-sets.js), read while the camera starts; a book scanned before they arrive is added without them.
@@ -128,7 +131,9 @@ export function render(container, state, actions) {
   // The shelves to offer: the one being filled first, then the last few used.
   function recentPlaces() {
     const current = (state.batchLocation || []).filter(Boolean).join(' › ');
-    const recent = [...new Set(state.library.entries.flatMap(entry => entry.copies.map(copy => copy.location.join(' › '))).filter(Boolean))].slice(-4);
+    const copies = state.library.entries.flatMap(entry => entry.copies).filter(copy => copy.status === 'owned' && copy.location.length);
+    copies.sort((a, b) => (`${a.added} ${a.created}` < `${b.added} ${b.created}` ? 1 : -1));
+    const recent = [...new Set(copies.map(copy => copy.location.join(' › ')))].slice(0, 4);
     return [current, ...recent.filter(place => place !== current)].filter(Boolean);
   }
 
@@ -233,25 +238,34 @@ export function render(container, state, actions) {
     startBook(found ? { ...found, sources, yearSetAside } : { isbn }, namedWork, found ? '' : problems[0] || '');
   }
 
-  function askAboutDuplicate(entry) {
+  // A held book in one line: its volume, place and the day it was added, so the book meant is
+  // plain ("Selected Psalms I (Luther's Works, volume 12)").
+  function heldText(entry) {
     const where = entry.copies.map(copy => copy.location.join(' › ')).filter(Boolean)[0] || 'no place yet';
-    // The volume and the day it was added, so the book meant is plain ("Selected Psalms I (Luther's Works, volume 12)").
     const added = entry.copies.map(copy => copy.added).filter(Boolean).sort()[0];
-    const held = [searchTitle(entry.edition), where, added ? `added ${added}` : ''].filter(Boolean).join(' · ');
+    return [searchTitle(entry.edition), where, added ? `added ${added}` : ''].filter(Boolean).join(' · ');
+  }
+
+  async function addCopyOf(entry) {
+    const location = (state.batchLocation || []).filter(Boolean);
+    // The new copy starts with the binding of the copy already held.
+    const held = entry.copies.find(copy => copy.binding || copy.material || copy.extras.length) || { binding: null, material: null, extras: [] };
+    const copy = anotherCopy(entry.id, { binding: held.binding, material: held.material, extras: held.extras, location, shelfOrder: nextShelfOrder(location) }, context());
+    if (await actions.saveRecords([copy], { soon: true })) finishBook(`Another copy of ${entry.edition.title}`, location);
+  }
+
+  function askAboutDuplicate(entry) {
+    if (hasLeft) return;
     hideScanArea();
     stepArea.hidden = false;
     stepArea.innerHTML = `<h2 class="step-title">You already have this edition</h2>
-      <p class="step-hint">${escapeHtml(held)}</p>
+      <p class="step-hint">${escapeHtml(heldText(entry))}</p>
       <div class="choices">${choiceHtml('copy', 'Add another copy', 'A second copy of the same edition')}${choiceHtml('back', 'Not this time', 'Back to scanning')}</div>`;
     stepArea.onclick = async event => {
       const button = event.target.closest('[data-action]');
       if (!button) return;
       if (button.dataset.action === 'back') return finishBook();
-      const location = (state.batchLocation || []).filter(Boolean);
-      // The new copy starts with the binding of the copy already held.
-      const held = entry.copies.find(copy => copy.binding || copy.material || copy.extras.length) || { binding: null, material: null, extras: [] };
-      const copy = anotherCopy(entry.id, { binding: held.binding, material: held.material, extras: held.extras, location, shelfOrder: nextShelfOrder(location) }, context());
-      if (await actions.saveRecords([copy], { soon: true })) finishBook(`Another copy of ${entry.edition.title}`);
+      await addCopyOf(entry);
     };
   }
 
@@ -351,9 +365,16 @@ export function render(container, state, actions) {
     const languages = [...new Set(volume.works.map(work => work.originalLanguage).filter(Boolean))];
     if (languages.length === 1) book.language = languages[0];
     book.cards = null;
+    dropListTranslators();
     const translators = [...new Set(volume.works.map(work => work.translator).filter(Boolean))];
-    if (translators.length) Object.assign(book, { translator: translators.join('; '), hasTranslator: true });
+    if (translators.length) Object.assign(book, { translator: translators.join('; '), hasTranslator: true, listTranslator: translators.join('; ') });
     book.works = suggestWorks(found.title, found.authors, state.library);
+  }
+
+  // Another volume's translators, named by the list and not changed since, are not this one's.
+  function dropListTranslators() {
+    if (book.listTranslator && book.translator === book.listTranslator) Object.assign(book, { translator: '', hasTranslator: false });
+    Object.assign(book, { listTranslator: '', workTranslators: null });
   }
 
   // A volume chosen or typed: from a known set's list when it has one, otherwise as typed.
@@ -559,7 +580,8 @@ export function render(container, state, actions) {
     stepArea.innerHTML = progressHtml() + nudgeHtml(missing, book.step, book.fixing) + draw();
     stepArea.oninput = event => {
       if (event.target.name === 'dating') showDatingPreview();
-      if (event.target.name === 'translator') stepArea.querySelector('[data-translators]').textContent = translatorsReadAs(event.target.value);
+      const readAs = stepArea.querySelector('[data-translators]'); // only on the translation step
+      if (event.target.name === 'translator' && readAs) readAs.textContent = translatorsReadAs(event.target.value);
       // Typing on a card: its date read back, and its tick and the count kept up to date.
       const card = event.target.closest('[data-card]');
       if (card) {
@@ -605,6 +627,7 @@ export function render(container, state, actions) {
           : `${book.problem || 'Neither Open Library nor Google Books knows this book.'} Type what is on the title page.`;
       return `<h2 class="step-title">${escapeHtml(title)}</h2>
         <p class="step-hint">${escapeHtml(hint)}</p>
+        ${book.titleAsked && !found.title ? '<p class="step-hint is-missing">Type the title first; everything else can wait.</p>' : ''}
         <form class="form">${fieldHtml('Title', 'title', found.title, { missing: !found.title })}${fieldHtml('Subtitle', 'subtitle', found.subtitle)}
           ${fieldHtml('Authors (separate with ;)', 'authors', found.authors.join('; '), { missing: !found.authors.length, suggest: 'authors', separator: ';' })}
           ${fieldHtml('Editors (separate with ;)', 'editors', book.editors)}
@@ -956,8 +979,10 @@ export function render(container, state, actions) {
     const isFilling = (state.batchLocation || []).filter(Boolean).length > 0;
     const placesHtml = recentPlaces()
       .map((place, i) => choiceHtml('place', place, i === 0 && isFilling ? 'The shelf you are filling: goes after the last book added' : '', place)).join('');
-    const partsHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'where', book.location[i] || '', { suggest: `location${i}` })).join('');
-    return `<h2 class="step-title">Where does it go?</h2><p class="step-hint">Tap a shelf you have used, or type a new place below.</p>
+    const partsHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'where', (book.whereBoxes || book.location)[i] || '', { suggest: `location${i}` })).join('');
+    const problem = book.whereBoxes && locationProblem(book.whereBoxes);
+    const problemHtml = problem ? `<p class="step-hint is-missing">${escapeHtml(problem)}</p>` : '';
+    return `<h2 class="step-title">Where does it go?</h2>${problemHtml}<p class="step-hint">Tap a shelf you have used, or type a new place below.</p>
       <div class="choices">${placesHtml}${choiceHtml('place', 'No place yet', 'It can be shelved later', '')}</div>
       <form class="form"><p class="step-hint">Or type a new place:</p><div class="field-row">${partsHtml}</div>
         <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button class="btn btn-primary btn-big" type="submit">Next</button></div></form>`;
@@ -972,10 +997,10 @@ export function render(container, state, actions) {
       for (const name of ['title', 'subtitle']) found[name] = (value(name) || '').trim();
       const several = stepArea.querySelector('[name="several"]');
       if (several) setSeveral(several.checked);
-      found.authors = (value('authors') || '').split(';').map(name => name.trim()).filter(Boolean);
+      found.authors = typedNames(value('authors'));
       book.editors = (value('editors') || '').trim();
       book.translator = (value('translator') || '').trim();
-      if (typedNames(book.translator).length) book.hasTranslator = true;
+      book.hasTranslator = typedNames(book.translator).length > 0;
       book.works = suggestWorks(found.title, found.authors, state.library);
       // Said to be the same work as one held, before the title or author was corrected to another's.
       if (!book.works.some(work => work.id === book.workId)) book.workId = null;
@@ -984,7 +1009,14 @@ export function render(container, state, actions) {
       readEditionStep(book, stepArea);
       // A set and volume a known list holds ("Luther's Works", 14) take their works from the list, as when chosen.
       const known = found.set && found.volume ? findKnownVolume(knownSets, { set: found.set, volume: found.volume }) : null;
-      if (known && known.volume && known.volume !== book.knownVolume) {
+      const isListed = known && known.volume && !book.volumeSkipped;
+      // The set or volume was corrected to one the list does not hold: its works are not this book's.
+      if (book.knownVolume && !isListed) {
+        Object.assign(book, { knownVolume: null, knownSet: null, contentsOffered: false, severalChosen: false, contents: null, cards: null, contentsText: undefined, contentsLeft: false });
+        dropListTranslators();
+        found.contents = [];
+      }
+      if (isListed && known.volume !== book.knownVolume) {
         book.severalChosen = false;
         useKnownVolume(known.set, known.volume);
         book.publisherRows = null; // drawn again from the list's publisher and place, if they were empty
@@ -1010,9 +1042,13 @@ export function render(container, state, actions) {
     }
     if (book.step === 'binding') Object.assign(book, readBindingChoices(stepArea));
     if (book.step === 'where') {
-      book.location = [...stepArea.querySelectorAll('[name="where"]')].map(input => input.value.trim()).filter(Boolean);
+      book.whereBoxes = [...stepArea.querySelectorAll('[name="where"]')].map(input => input.value.trim());
+      book.location = book.whereBoxes.filter(Boolean);
     }
+    // "This book is in", left as it was shown, is no answer: it goes on following the original language.
+    const shownLanguages = book.bookLanguages === null ? shownBookLanguages() : null;
     readQuestions(book, stepArea);
+    if (shownLanguages !== null && book.bookLanguages === shownLanguages) book.bookLanguages = null;
   }
 
   // Whether the book holds several works, for one no record lists the works of. Taken back, it is
@@ -1040,13 +1076,20 @@ export function render(container, state, actions) {
     if (action === 'yes' || action === 'next') { book.fixing = false; if (action === 'yes') setSeveral(false); return next(); }
     if (action === 'several') { book.fixing = false; book.severalChosen = true; return next(); }
     if (action === 'done') {
-      if (book.step === 'book' && !book.found.title) return drawStep();
+      if (book.step === 'book' && !book.found.title) { book.titleAsked = true; return drawStep(); }
       // An ISBN or year that cannot be read keeps the copyright page step open, its problem shown.
       if (book.step === 'edition') {
         book.editionProblems = editionStepProblems(book);
         if (book.editionProblems.length) return drawStep();
+        // An ISBN typed here may be one already held, as a scanned one is checked at once. Said once: Next again goes on.
+        const isbn = isbn13(book.found.isbn);
+        const held = isbn && !knownSets.some(set => set.isbns.includes(isbn)) ? editionsWithIsbn(isbn, state.library.entries)[0] : null;
+        const isNews = held && book.heldId !== held.id;
+        Object.assign(book, { heldId: held ? held.id : '', heldText: held ? heldText(held) : '' });
+        if (isNews) return drawStep();
       }
       if (book.step === 'language' && about().single && book.language && !isEnglish(book.language) && !askedTitle) return drawStep();
+      if (book.step === 'where' && locationProblem(book.whereBoxes || [])) return drawStep();
       if (book.step === 'date' && book.dating && !parseDating(book.dating).ok) return drawStep();
       // A final edition that cannot be read, or has no first date, keeps the step open with its problem shown.
       if (book.step === 'date' && revisionProblem(book.dating, book.revised)) return drawStep();
@@ -1057,7 +1100,9 @@ export function render(container, state, actions) {
         book.contents = book.contentsText.trim() || null;
         book.contentsLeft = book.contents === null;
         // Each work gets its card, keeping what was already answered on it.
-        book.cards = book.contents ? cardsFromLines(book.contents, book.cards, { authors: bookAuthors(), listed: listedWork }) : null;
+        // A list left as the cards wrote it keeps them as they are, not read again from the text.
+        const isAsWritten = book.cards && book.contents === contentsFromCards(book.cards);
+        if (!isAsWritten) book.cards = book.contents ? cardsFromLines(book.contents, book.cards, { authors: bookAuthors(), listed: listedWork }) : null;
         if (book.cards && book.language) fillCardLanguages();
         if (book.cards) followLoebTitle(book.cards.map(card => card.title));
       }
@@ -1119,6 +1164,7 @@ export function render(container, state, actions) {
       return next();
     }
     if (action === 'unknown') { Object.assign(book, { dating: '', dateUnknown: true, revised: '', version: '' }); book.unknown.add('dating'); return next(); }
+    if (action === 'copy-instead') return addCopyOf(state.library.entries.find(entry => entry.id === book.heldId));
     if (action === 'add-publisher') { book.publisherRows = [...book.publisherRows, { publisher: '', place: '' }]; return drawStep(); }
     if (action === 'same-printing') { book.found.firstPrinted = book.found.year; return drawStep(); }
     if (action === 'add-isbn') { book.otherIsbnsText = [book.otherIsbnsText, value].filter(Boolean).join('; '); return drawStep(); }
@@ -1136,7 +1182,7 @@ export function render(container, state, actions) {
     if (action === 'category') { book.category = book.category === value ? '' : value; return drawStep(); }
     if (action === 'tag') { book.tags = book.tags.includes(value) ? book.tags.filter(tag => tag !== value) : [...book.tags, value]; return drawStep(); }
     if (action === 'place') {
-      book.location = value ? value.split(' › ') : [];
+      Object.assign(book, { location: value ? value.split(' › ') : [], whereBoxes: null });
       return next();
     }
   }
@@ -1184,8 +1230,8 @@ export function render(container, state, actions) {
 
   // The set's own record for a volume, when the set has one (the set being added, or one with the same title).
   function setRecordFor(title) {
-    if (setInfo && setInfo.setRecord) return setInfo.setRecord;
     const wanted = normalizeForSearch(title || '');
+    if (setInfo && setInfo.setRecord && wanted === normalizeForSearch(setInfo.title)) return setInfo.setRecord;
     const set = wanted && [...state.library.setsById.values()].find(record => normalizeForSearch(record.title) === wanted);
     return set ? set.id : null;
   }
@@ -1342,7 +1388,9 @@ export function render(container, state, actions) {
     };
     stepArea.onsubmit = event => {
       event.preventDefault();
-      savePastedVolumes(volumes(), [...stepArea.querySelectorAll('[name="where"]')].map(input => input.value.trim()).filter(Boolean));
+      const boxes = [...stepArea.querySelectorAll('[name="where"]')].map(input => input.value.trim());
+      if (locationProblem(boxes)) { actions.showNote(locationProblem(boxes)); return; }
+      savePastedVolumes(volumes(), boxes.filter(Boolean));
     };
   }
 

@@ -60,7 +60,11 @@ function storedRecordOrNull(path, text) {
   return isRecord ? stored : null;
 }
 
-/** A stored record read in this app's data format, or null when it cannot be: every list must be a list. */
+/**
+ * A stored record read in this app's data format, or null when it cannot be:
+ * every list must be a list, and the edit stamps and the title or name must be
+ * there, since a screen that sorts by a missing title is not drawn at all.
+ */
 function readableOrNull(stored) {
   let record;
   try {
@@ -69,7 +73,9 @@ function readableOrNull(stored) {
     return null;
   }
   const lists = Object.entries(FIELDS[record.type]).filter(([, empty]) => Array.isArray(empty)).map(([name]) => name);
-  return lists.every(name => Array.isArray(record[name])) ? record : null;
+  const named = record.type === 'author' ? record.name : record.type === 'copy' ? '' : record.title;
+  const isWhole = record.changed && typeof record.changed === 'object' && typeof named === 'string';
+  return isWhole && lists.every(name => Array.isArray(record[name])) ? record : null;
 }
 
 /** Plain words for what GitHub or the network said (PLAN.md: never fail silently). */
@@ -79,6 +85,10 @@ function plainError(status, response, what) {
   if (status === 403 && response && response.headers.get('x-ratelimit-remaining') === '0') {
     const reset = new Date(Number(response.headers.get('x-ratelimit-reset')) * 1000);
     return new Error(`GitHub asks the app to wait until ${reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} before syncing again. Your changes are kept.`);
+  }
+  // Too many requests in a short time ("secondary rate limit"): the key is fine.
+  if (status === 429 || (status === 403 && response && response.headers.get('retry-after'))) {
+    return new Error('GitHub asks the app to wait a few minutes, after many files at once. Your changes are kept, and the next sync goes on from here.');
   }
   if (status === 403 || status === 404) return new Error('GitHub did not let this key read or write the data repository. Check the repository name, and that the key has "Contents: read and write" for it.');
   return new Error(`GitHub answered ${status} while ${what}. Try "Sync now" again in a moment; your changes are kept.`);
@@ -113,6 +123,8 @@ export function connectToGitHub({ repo, key, branch = 'main', fetchFn = fetch })
   async function listFiles() {
     const ref = await call('GET', `/git/ref/heads/${branch}`, null, 'reading the latest version');
     const tree = await call('GET', `/git/trees/${ref.object.sha}?recursive=1`, null, 'listing the files');
+    // GitHub leaves files out of a very long list. A file left out would look deleted, and be written over.
+    if (tree.truncated) throw new Error('The catalog now has more files than GitHub lists at once, so nothing was synced. Your changes are kept. The app needs a new version for this (HOW_IT_WORKS.md, "Sync").');
     const files = new Map();
     for (const item of tree.tree) if (item.type === 'blob') files.set(item.path, item.sha);
     return { commit: ref.object.sha, files };

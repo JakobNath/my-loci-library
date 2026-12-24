@@ -76,7 +76,8 @@ export function linkEditionsToSet(editions, set, now) {
  * @returns {{ held: object[], missing: string[] }} held: entries; missing: labels such as "56"
  */
 export function volumesOfSet(entries, set) {
-  const held = entries.filter(entry => entry.edition.setRecord === set.id);
+  // A volume lost or given away is no longer held.
+  const held = entries.filter(entry => entry.owned && entry.edition.setRecord === set.id);
   const label = entry => String(entry.edition.volume || '');
   held.sort((a, b) => label(a).localeCompare(label(b), undefined, { numeric: true }) || a.edition.title.localeCompare(b.edition.title));
   const labels = new Set(held.map(label));

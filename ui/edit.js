@@ -135,7 +135,8 @@ export function render(container, state, actions) {
   const named = role => edition.contributors.filter(person => person.role === role).map(person => person.name);
   const drawn = { ...edition, authors: isAnthology ? contentsAuthors(contentsText) : typedNames(authorsText), translators: named('translator'), editors: named('editor') };
   const firstEditionHtml = firstPrintedHtml(edition, entry ? entry.works : [], QUESTIONS['first-edition'](drawn), { style: state.settings.dateStyle, worksHref: entry ? `#/edit/${entry.id}/works` : '' });
-  const trashHtml = entry ? '<button class="btn" type="button" data-action="trash">Move to trash</button>' : '';
+  const trashLabel = entry && entry.copies.length > 1 ? `Move the book and its ${entry.copies.length} copies to the trash` : 'Move to trash';
+  const trashHtml = entry ? `<button class="btn" type="button" data-action="trash">${escapeHtml(trashLabel)}</button>` : '';
   // A volume of a set with its own value (core/value.js): say how this copy's value is counted.
   const set = entry && entry.set && entry.set.value !== null ? entry.set : null;
   const valueHint = !set ? '' : set.valueAsSet ? `Not counted: ${set.title} is valued as a whole set` : `Leave empty if bought with ${set.title}`;
@@ -215,6 +216,7 @@ export function render(container, state, actions) {
     const searchKind = event.target.dataset.searchWeb;
     if (searchKind) refreshSearchLink(event.target, QUESTIONS[searchKind](bookAsTyped(form)));
     const action = event.target.dataset.action;
+    if (['binding-part', 'version-chip', 'same-printing', 'use-found'].includes(action)) actions.setDraft('This form has changes that are not saved.');
     if (action === 'binding-part') toggleBindingChip(event.target);
     if (action === 'version-chip') useVersionChip(event.target);
     if (action === 'same-printing') {
@@ -236,7 +238,12 @@ export function render(container, state, actions) {
       foundAccepted = true;
       event.target.closest('.found-contents').innerHTML = '<p>Check the list in the contents box below, then Save.</p>';
     }
-    if (action === 'decline-found') actions.saveEdition(entry.id, { foundContents: [] });
+    // Saved on its own, without drawing the form again, which would empty what is typed in it.
+    if (action === 'decline-found') {
+      const current = state.records.get(entry.id);
+      actions.saveRecords([withField(current, 'foundContents', [], actions.now())]);
+      event.target.closest('.found-contents').remove();
+    }
   };
   container.onsubmit = async event => {
     event.preventDefault();
@@ -245,8 +252,12 @@ export function render(container, state, actions) {
     // Told apart by ID: a sync while the form is open makes the library's entries anew.
     const usedElsewhere = workId => state.library.entries.some(other => other.id !== existing.edition.id && other.edition.contents.some(piece => piece.work === workId));
     const typed = readForm(form);
-    const result = recordsFromForm(typed, existing, { newId: actions.newId, now: actions.now(), today: actions.today(), authors: [...state.library.authorsById.values()], usedElsewhere });
+    if (isAnthology && typed.contents === null && !confirm(`This book lists ${entry.works.length} works. Saved as one work, it loses them: any no other book holds go to the trash.\n\nSave it as one work?`)) return;
+    const result = recordsFromForm(typed, existing, { newId: actions.newId, now: actions.now(), today: actions.today(), authors: [...state.library.authorsById.values()], sets: [...state.library.setsById.values()], usedElsewhere });
     const problems = form.querySelector('.problems');
+    // A number box holding anything else ("1987-88") reads as empty, which would clear what was saved.
+    const unread = [...form.querySelectorAll('input[type="number"]')].filter(input => input.validity.badInput);
+    result.problems.unshift(...unread.map(input => `${input.closest('label').firstChild.textContent.trim()}: type a number only.`));
     if (result.problems.length) {
       problems.textContent = result.problems.join(' ');
       problems.hidden = false;

@@ -123,7 +123,8 @@ export function render(container, state, actions) {
   const viewerHtml = cover || spine ? `<dialog class="viewer" aria-label="Pictures"><div class="viewer-pictures">${cover ? `<img data-image="${escapeHtml(cover.id)}/detail" alt="Cover">` : ''}`
     + `${spine ? `<img class="viewer-spine" data-image="${escapeHtml(spine.id)}/detail" alt="Spine">` : ''}</div><p class="page-meta">Tap to close</p></dialog>` : '';
   const coverLabelHtml = cover || spine ? ' role="button" tabindex="0" aria-label="Show the pictures full size" data-action="enlarge"' : '';
-  const piecesHtml = entry.works.length > 1 ? contentsHtml(entry, style) : '';
+  // Counted by what the book lists, not by its works: one work beside seventeen short pieces has contents too.
+  const piecesHtml = edition.contents.length > 1 ? contentsHtml(entry, style) : '';
   const copiesTitleHtml = entry.copies.length > 1 ? 'Copies' : 'Copy';
   // Where the book stands, beside the cover, opening its shelf (the reason most people open a book's page).
   const place = (entry.copies.find(copy => copy.status === 'owned' && copy.location.length) || { location: [] }).location.join(' › ');

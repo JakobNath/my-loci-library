@@ -17,6 +17,7 @@ export function parseDating(text) {
   if (!original) return failure(original);
   let rest = original.toLowerCase()
     .replace(/[‒–—−]/g, '-') // all dashes become a hyphen
+    .replace(/^between\s+(.+?)\s+and\s+/, '$1-')
     .replace(/\s+to\s+/g, '-')
     .replace(/\s+/g, ' ')
     .replace(/(\d)(?=b\.?\s?c|a\.?\s?d|c\.?\s?e)/g, '$1 ') // "405BC" is "405 BC"
@@ -50,8 +51,9 @@ export function parseDating(text) {
   let { earliest, latest } = read;
   let kind = read.isCentury ? 'century' : earliest === latest ? 'exact' : 'range';
   if (certainty === 'circa') kind = 'circa';
-  if (certainty === 'after') { latest = null; kind = 'open'; }
-  if (certainty === 'before') { earliest = null; kind = 'open'; }
+  // "Before the 2nd c." ends where that century begins, and "after the 4th c. BC" begins where it ends.
+  if (certainty === 'after') { if (read.isCentury) earliest = latest; latest = null; kind = 'open'; }
+  if (certainty === 'before') { if (read.isCentury) latest = earliest; earliest = null; kind = 'open'; }
   if (earliest !== null && latest !== null && earliest > latest) return failure(original);
   return { ok: true, dating: { text: original, earliest, latest, certainty: kind } };
 }

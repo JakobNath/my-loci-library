@@ -141,7 +141,7 @@ export function checkRows(book, about = {}) {
     ...subjects,
   ] : single ? [
     row('Original language', language, linkedWork ? 'none' : 'wanted', 'language', stepOf('language')),
-    row('Original title', own.originalTitle, 'none', '', stepOf('language')),
+    row('Original title', /^english$/i.test(language || '') ? '' : own.originalTitle, 'none', '', stepOf('language')), // not kept for a work in English
     linkedDating ? row('Original date', `${linkedDating} (the work you already have)`, 'wanted', '', '')
       : row('Original date', book.dateUnknown && !filled(book.dating) ? '' : withRevision(book.dating, book.revised), 'wanted', 'dating', stepOf('date')),
     ...(filled(book.revised) ? [row('Text in this book', book.version, 'none', '', stepOf('date'))] : []),

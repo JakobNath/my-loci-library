@@ -105,8 +105,9 @@ const HEADINGS = /^(contents|table of contents|inhalt|inhaltsverzeichnis|index|c
 // A page number as printed: 12, xvii.
 const PAGE_NUMBER = /^(\d{1,4}|[ivxlc]{1,8})$/i;
 const TRAILING_PAGE = /\s+(\d{1,4}|[ivxlc]{1,8})$/i;
-// "Agnes Grey — 1847": a year after a dash is the work's date, not its page.
-const TRAILING_YEAR = /[—–|-]\s*\d{4}$/;
+// "Agnes Grey — 1847", "Confessions — c. 397", "Augustine — Confessions — 397": a year of four digits
+// after a dash, one written as a date is, or the last of three parts is the work's date, not its page.
+const TRAILING_YEAR = /[—–|-]\s*(?:\d{4}|(?:(?:c|ca|circa|fl|ad|after|before)\.?\s*)+\d{1,4})$|\s—\s.+\s—\s*\d{3}$/i;
 
 /**
  * Text copied from a printed contents page (a phone's text reading, or a
