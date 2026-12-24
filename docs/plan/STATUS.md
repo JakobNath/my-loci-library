@@ -31,6 +31,7 @@ Last brought up to date on 24 December 2026 (after 1.34.0).
 ## Waiting on Jakob
 
 - [ ] **After 1.34.0, first of all**: on both phones, open the app and tap "New version · Reload"; Settings › Advanced then says 1.34.0. The phone that took the photos of *A Treatise of Human Nature* (four contents pages) and *John Stuart Mill* (the spine) then sends them by itself. They exist only on that phone: do not clear it or connect it anew before they show on the other phone.
+- [ ] **The catalog's corrections**, once both phones run 1.34.0: in the workspace folder, `node handoffs/catalog-corrections.mjs --save` puts 19 records right (approved 24 December; without `--save` it only shows them).
 - [ ] **After 1.31.0**: Then open any anthology saved with blank contents since 1.28.0, tap Edit, tick "This book holds several works" and Save: the tick was not remembered until now.
 - [ ] **After 1.30.0**: give the 86 works with no author theirs, once per book: open the book, "Edit the works" under its contents, type the name in "One author for every work without one", Save. The books: *Candide* (6 works), *The Plague…* (5), *Sanditon* (27), *The Divine Comedy* (3), *Agnes Grey & The Tenant* (2), and two volumes of Leo Tolstoy (26 and 17). While in *Sanditon*, its pieces dated 1922, 1925 and 1933 carry their first printing; Jane Austen died in 1817, so the date wanted is when each was written.
 - [ ] **After 1.29.0**: the two living rooms are one since 23 December; one shelf (8 books) still has its case and shelf swapped. Library › Shelves › "Apartment › Living room › Top › R-Couch" › "Rename or move this shelf": Room "Living room", Case "R-Couch", Shelf "Top", Save.
@@ -44,6 +45,6 @@ Last brought up to date on 24 December 2026 (after 1.34.0).
 
 ## Next tasks for a working session
 
-1. **Whatever the testing turns up**: fix what Jakob and his wife report, a few problems per release, and re-run the live lookup check after any change to lookups (the workspace's `handoffs/2026-11-14-first-real-book.md` says how). The handoff's own list of lookup problems is done (1.27.2).
+1. **Whatever the testing turns up**: fix what Jakob and his wife report, a few problems per release, and re-run the live lookup check after any change to lookups (the workspace's `handoffs/research/lookup-replay/` replays 40 real ones). The handoff's own list of lookup problems is done (1.27.2).
 2. **January 2027**: time Wikidata's new query address again, and make the query quicker there if it is still slow (`SOURCES.md`). The old address may slow from February 2027 and is to close around the end of June 2027.
 3. **The admin page rebuild**, when Jakob wants it. It takes in the shelf planner's two faults (it records a newly worked-out plan, not the printed one; its place field needs a "›" that cannot be typed) and a progress display (the workspace's `handoffs/2026-11-13-audit.md`).
