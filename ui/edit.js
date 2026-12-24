@@ -267,7 +267,7 @@ export function render(container, state, actions) {
       actions.setDraft('');
       // Ticked as several works and not listed yet: said so, with where to find the book again.
       const { contentsToCome, medium } = result.records.find(record => record.type === 'edition') || edition;
-      const waitsText = contentsToCome && medium === 'physical' ? '. The Library\'s filter "Needs details" lists it until its contents are typed in' : '';
+      const waitsText = contentsToCome && medium === 'physical' ? '. It waits under "Needs details" in the Library until its contents are typed in' : '';
       actions.showNote((wish ? 'Added to the library, and taken off the wishlist' : 'Saved') + waitsText);
       actions.leaveForm(`#/book/${result.editionId}`);
     }

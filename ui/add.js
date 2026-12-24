@@ -770,18 +770,19 @@ export function render(container, state, actions) {
     }
     const hint = book.contentsOffered
       ? 'The record online lists these contents. If the book holds several works (an anthology), correct the list: one work per line, with its author first if you like ("Plato — Phaedo"). Take out part headings. Each work\'s author, language and date come next, one card each.'
-      : 'No record online lists them. Type or paste the works, one per line, with the author first if you like and the work\'s own translator ("Plato — Phaedo — trans. Benjamin Jowett"). Each work\'s author, language and date come next, one card each. Or leave the box empty and list them later: the book then waits under "Needs details" in the Library.';
+      : 'No record online lists them. Type or paste the works, one per line, with the author first if you like and the work\'s own translator ("Plato — Phaedo — trans. Benjamin Jowett"). Each work\'s author, language and date come next, one card each.';
     // The phone itself can read the printed page: copy its text and paste it, a page at a time (docs/decisions/screens.md).
     const copyHint = book.contentsOffered ? '' : `<p class="step-hint">${escapeHtml('To copy the printed contents: on an iPhone, point the camera at the page (or open a photo of it), tap the text button, then "Copy All". On Android, use Google Lens, then "Copy text". Paste here once per page; page numbers and dotted lines are taken out.')}</p>`;
     // With no contents known, photos of the contents pages are kept with the book, to be typed in
     // later beside them (the Library's filter "Needs details"; PLAN.md, "Contents no source knows").
     const pages = book.photos.contents || [];
+    const laterHtml = book.contentsOffered ? '' : `<p class="step-hint">${escapeHtml('No time now? Leave the box empty and tap Next. The book then waits under "Needs details" in the Library until its works are typed in.')}</p>`;
     const pagesHtml = pages.length ? `<p class="step-hint">${pages.map(page => `<img class="step-cover" src="${attr(page.preview)}" alt="A contents page">`).join(' ')} ${escapeHtml(`${pages.length === 1 ? 'This photo is' : `These ${pages.length} photos are`} kept with the book. Type the works now, or later in Edit book, beside ${pages.length === 1 ? 'it' : 'them'}.`)}</p>` : '';
     const photoHtml = book.contentsOffered ? ''
       : pagesHtml + photoButtonsHtml('contents', pages.length ? 'Photograph the next page' : 'Photograph the contents page', 'Kept with the book, so the works can be typed in later');
     return `<h2 class="step-title">${escapeHtml(book.contentsOffered ? 'Is this a collection of works?' : 'Which works does it hold?')}</h2>
       <p class="step-hint">${escapeHtml(hint)}</p>${copyHint}
-      <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea>${contentsReadHtml(lines)}</label>${searchHtml}${editedByHtml(lines)}
+      <form class="form"><label class="field">Contents<textarea name="contents" rows="8" data-tidy-paste>${escapeHtml(lines)}</textarea>${contentsReadHtml(lines)}</label>${searchHtml}${laterHtml}${editedByHtml(lines)}
         <div class="choices">${photoHtml}${choiceHtml('single', 'No, it is one work', 'These are chapters or parts of one work')}</div>
         <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button class="btn btn-primary btn-big" type="submit">${book.contentsOffered ? 'Yes, these works' : 'Next'}</button></div></form>`;
   }
