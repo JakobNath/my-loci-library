@@ -31,7 +31,10 @@ export function wireContentsBox(container) {
     event.preventDefault();
     const before = box.value.slice(0, box.selectionStart);
     const glue = before && !before.endsWith('\n') ? '\n' : '';
-    box.setRangeText(glue + tidyPastedContents(text), box.selectionStart, box.selectionEnd, 'end');
+    // A line pasted above another stays a line of its own, unless it only begins that one ("Plato" before " — Crito").
+    const after = box.value.slice(box.selectionEnd);
+    const below = (!before || glue || before.endsWith('\n')) && after && !/^[\s—–|-]/.test(after) ? '\n' : '';
+    box.setRangeText(glue + tidyPastedContents(text) + below, box.selectionStart, box.selectionEnd, 'end');
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }

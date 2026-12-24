@@ -2,9 +2,10 @@
 // that stamps only what changed, and ISBNs.
 
 import { otherIsbnsFromText, firstPrintedFromText, hasValidCheckDigit, publisherRows, publishersFromRows } from '../entry.js';
-import { editionsWithIsbn } from '../matching.js';
+import { editionsWithIsbn, titlesAlike } from '../matching.js';
+import { newRecord } from '../records.js';
 import { buildLibrary, searchEntries } from '../library.js';
-import { recordsFromForm, isbn13, anotherCopy, isBookBarcode, wishFromForm, formFromWish, isbnInText, volumesFromLines, nextVolumeLabel, withSetFacts, worksFromRows, withEntryDetails } from '../entry.js';
+import { recordsFromForm, isbn13, anotherCopy, isBookBarcode, wishFromForm, formFromWish, isbnInText, volumesFromLines, nextVolumeLabel, withSetFacts, worksFromRows, withEntryDetails, locationProblem } from '../entry.js';
 import { emptyFound } from '../lookup.js';
 import { sameWikidataWorks } from '../matching.js';
 import { validateRecord } from '../validate.js';
@@ -727,6 +728,100 @@ export const tests = [
       const form = blankForm({ title: 'Tales', authors: ['Voltaire'], contents: 'Voltaire — Candide — 1759', work: { title: '', originalTitle: '', originalLanguage: 'French', category: 'Fiction', tags: ['Satire'], datings: [] } });
       const { records } = recordsFromForm(form, existing, context(pick('author')));
       same(records.map(record => [record.id, record.originalLanguage, record.category, record.tags]), [[existing.works[0].id, 'French', 'Fiction', ['Satire']]]);
+    },
+  },
+  {
+    name: 'an unchanged contents line stands for its work, even one called "1984", and a corrected title keeps the work',
+    fn() {
+      const typed = { title: 'Animal Farm and 1984', contents: 'x', contentsLines: [{ author: 'George Orwell', title: 'Animal Farm', date: '1945', translator: null }, { author: 'George Orwell', title: '1984', date: null, translator: null }] };
+      const added = recordsFromForm(blankForm(typed), null, context());
+      const pick = (records, type) => records.filter(record => record.type === type);
+      same(pick(added.records, 'work').map(work => work.title), ['Animal Farm', '1984'], 'each card is saved as it stands');
+      const existing = { edition: pick(added.records, 'edition')[0], copy: pick(added.records, 'copy')[0], works: pick(added.records, 'work').map(work => ({ ...work, tags: ['Politics'], originalLanguage: 'English' })) };
+      const save = contents => recordsFromForm(blankForm({ title: typed.title, contents }), existing, { ...context(pick(added.records, 'author')), usedElsewhere: () => false });
+      same(save('George Orwell — Animal Farm — 1945\nGeorge Orwell — 1984').records, [], 'saved with nothing changed, nothing is written');
+      const [corrected, ...others] = pick(save('George Orwell — Animal Farm: A Fairy Story — 1945\nGeorge Orwell — 1984').records, 'work');
+      same([corrected.id, corrected.title, corrected.tags, corrected.originalLanguage, others.length], [existing.works[0].id, 'Animal Farm: A Fairy Story', ['Politics'], 'English', 0]);
+      const replaced = pick(save('George Orwell — Burmese Days — 1934\nGeorge Orwell — 1984').records, 'work');
+      same(replaced.map(work => [work.title, Boolean(work.trashed), work.tags.length]), [['Burmese Days', false, 0], ['Animal Farm', true, 1]], 'another title is another work');
+    },
+  },
+  {
+    name: 'a title is another work\'s when its number differs, and the same work\'s when a letter or an ending does',
+    fn() {
+      ok(titlesAlike('Alecestic', 'Alcestis'));
+      ok(titlesAlike('Phaedo', 'Phaedo, or On the Soul'));
+      ok(!titlesAlike('Henry IV, Part 1', 'Henry IV, Part 2'));
+      ok(!titlesAlike('Genesis I', 'Genesis II'));
+      ok(!titlesAlike('Emma', 'Persuasion'));
+    },
+  },
+  {
+    name: 'an author\'s name spelled better on a book of theirs is corrected everywhere, and "Tolstoy, Leo" is the Leo Tolstoy held',
+    fn() {
+      const added = recordsFromForm(blankForm({ title: 'Fear and Trembling', authors: ['Soren Kierkegaard'] }), null, context());
+      const pick = type => added.records.filter(record => record.type === type);
+      const existing = { edition: pick('edition')[0], copy: pick('copy')[0], works: pick('work') };
+      const again = recordsFromForm(blankForm({ title: 'Fear and Trembling', authors: ['Søren Kierkegaard'] }), existing, context(pick('author')));
+      same(again.records.map(record => [record.type, record.name]), [['author', 'Søren Kierkegaard']]);
+      const other = recordsFromForm(blankForm({ title: 'Either/Or', authors: ['Kierkegaard, Soren'] }), null, context(pick('author')));
+      same(other.records.filter(record => record.type === 'author'), [], 'no second author');
+    },
+  },
+  {
+    name: 'two names in one box are two people, in Edit book too, and one saved that way before is let be',
+    fn() {
+      const people = [{ name: 'Richard Pevear and Larissa Volokhonsky', role: 'translator' }];
+      const added = recordsFromForm(blankForm({ title: 'The Communist Manifesto', authors: ['Karl Marx and Friedrich Engels'], contributors: people }), null, context());
+      const pick = type => added.records.filter(record => record.type === type);
+      same(pick('author').map(author => author.name), ['Karl Marx', 'Friedrich Engels']);
+      same(pick('edition')[0].contributors.map(person => person.name), ['Richard Pevear', 'Larissa Volokhonsky']);
+      const old = { ...pick('edition')[0], contributors: [{ name: 'Simon and Schuster', role: 'other' }] };
+      const again = recordsFromForm(blankForm({ title: old.title, authors: ['Karl Marx', 'Friedrich Engels'], contributors: old.contributors }), { edition: old, copy: pick('copy')[0], works: pick('work') }, context(pick('author')));
+      same(again.records, []);
+    },
+  },
+  {
+    name: 'a place with an empty box before a filled one is asked about, and a copy put on another shelf goes last there',
+    fn() {
+      ok(locationProblem(['Home', '', 'Case 7', '']).startsWith('Room is empty while Case is filled in'));
+      same([locationProblem(['Home', 'Study', '', '']), locationProblem(['', '', '', ''])], [null, null]);
+      const copy = { ...blankForm({}).copy, location: ['Home', 'Study', 'Case 1', '2'], shelfOrder: 'm' };
+      const added = recordsFromForm(blankForm({ title: 'Emma', authors: ['Jane Austen'], copy }), null, context());
+      const pick = type => added.records.filter(record => record.type === type);
+      const existing = { edition: pick('edition')[0], copy: pick('copy')[0], works: pick('work') };
+      const save = location => recordsFromForm(blankForm({ title: 'Emma', authors: ['Jane Austen'], copy: { ...copy, location, shelfOrder: undefined } }), existing, context(pick('author')));
+      same(save(['Home', 'Study', 'Case 1', '2']).records, []);
+      equal(save(['Home', 'Study', 'Case 2', '1']).records[0].shelfOrder, null);
+      ok(save(['Home', '', 'Case 2', '1']).problems.length, 'nothing is saved one level too high');
+    },
+  },
+  {
+    name: 'a set title typed in Edit book joins the set of that name, and a volume whose list has one work is complete',
+    fn() {
+      const set = newRecord('set', 's00000000001', '2026-12-24T12:00:00Z', { title: "Luther's Works" });
+      const added = recordsFromForm(blankForm({ title: 'Lectures on Genesis' }), null, context());
+      const pick = type => added.records.filter(record => record.type === type);
+      const existing = { edition: pick('edition')[0], copy: pick('copy')[0], works: pick('work') };
+      const joined = recordsFromForm(blankForm({ title: 'Lectures on Genesis', set: 'Luther’s works', volume: '1' }), existing, { ...context(), sets: [set] });
+      equal(joined.records.find(record => record.type === 'edition').setRecord, set.id);
+      const knownWorks = { set: "Luther's Works", works: [{ author: 'Martin Luther', title: 'Lectures on Genesis: Chapters 1-5', originalTitle: '', originalLanguage: 'Latin', date: '', translator: '', pages: '', piece: false }] };
+      const listed = recordsFromForm(blankForm({ title: 'Lectures on Genesis', contents: 'Martin Luther — Lectures on Genesis: Chapters 1-5', knownWorks }), null, context());
+      equal(listed.records.find(record => record.type === 'edition').contentsToCome, false);
+    },
+  },
+  {
+    name: 'a year with a slip in it is refused, and one saved before is let be',
+    fn() {
+      ok(recordsFromForm(blankForm({ title: 'Emma', year: '20003' }), null, context()).problems[0].includes('is not a year'));
+      ok(!recordsFromForm(blankForm({ title: 'Emma', year: '2003' }), null, context()).problems.length);
+    },
+  },
+  {
+    name: 'pasted volumes keep a Roman label and "Vol."',
+    fn() {
+      same(volumesFromLines('I. Genesis\nVol. 2 Exodus\nVolume III Leviticus\nIn Praise of Folly', 'Works').map(line => [line.volume, line.title]),
+        [['I', 'Genesis'], ['2', 'Exodus'], ['III', 'Leviticus'], ['', 'In Praise of Folly']]);
     },
   },
 ];

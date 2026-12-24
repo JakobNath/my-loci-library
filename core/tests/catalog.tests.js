@@ -3,9 +3,9 @@
 import { anthologyRange } from '../anthology.js';
 import { countPages } from '../pages.js';
 import { estimateSize } from '../sizes.js';
-import { normalizeForSearch, searchTextOf, matchesSearch } from '../search.js';
+import { normalizeForSearch, searchTextOf, matchesSearch, searchable } from '../search.js';
 import { parseContentsLines, contentsLine, contentsSummary, tidyPastedContents } from '../contents.js';
-import { buildLibrary, withSearchText, viewEntries, searchEntries, searchPieces, originalTextHolders, authorLineOf, sortEntries, filterChoices, missingDetails, shownTitle, SORTS } from '../library.js';
+import { buildLibrary, withSearchText, viewEntries, searchEntries, searchPieces, originalTextHolders, authorLineOf, sortEntries, filterChoices, missingDetails, shownTitle, sortNameOf, SORTS } from '../library.js';
 import { equal, same, ok } from './check.js';
 import { newRecord } from '../records.js';
 import { isBible, isBibleBook } from '../bible.js';
@@ -391,6 +391,42 @@ export const tests = [
       equal(shownTitle({ title: "Luther's Works", set: 'Luthers Works', volume: '12' }), "Luther's Works, vol. 12");
       equal(shownTitle({ title: 'Selected Psalms I', set: "Luther's Works", volume: '12' }), 'Selected Psalms I');
       equal(shownTitle({ title: 'Euripides', set: null, volume: null }), 'Euripides');
+    },
+  },
+  {
+    name: 'a search needs no apostrophe, no full stops and no "and", and takes an ISBN-10',
+    fn() {
+      const finds = (text, query) => matchesSearch(searchable(text), query);
+      ok(finds("Gulliver's Travels", 'gullivers travels'));
+      ok(finds('Gulliver’s Travels', "gulliver's"));
+      ok(finds('L. M. Montgomery', 'lm montgomery') && finds('J.R.R. Tolkien', 'jrr tolkien') && finds('J. S. Mill', 'j s mill'));
+      ok(finds('Agnes Grey & The Tenant of Wildfell Hall', 'agnes grey and the tenant'));
+      ok(finds('9780140449334', '0140449337') && finds('9780140449334', '0-14-044933-7') && finds('9780140449334', '978-0-14-044933-4'));
+      ok(!finds('anything', '?') && !finds('anything', '...'), 'punctuation alone finds nothing');
+    },
+  },
+  {
+    name: 'volumes of one title stand in order, an editor sorts by surname, and a book given away from a room is not in it',
+    fn() {
+      const NOW = '2026-12-24T12:00:00Z';
+      const volume = (id, label) => edition(id, 'Euripides', [], { volume: label });
+      const euripides = [volume('e10', '10'), volume('e2', '2'), volume('e1', '1')];
+      const edited = edition('ed1', 'The Divine Comedy', [], { contributors: [{ name: 'Jonathan Galassi', role: 'editor' }] });
+      const copy = (id, editionId, status, location) => newRecord('copy', id, NOW, { edition: editionId, added: '2026-12-24', status, location });
+      const copies = [copy('c1', 'e1', 'owned', ['Home', 'Office']), copy('c2', 'e2', 'owned', []), copy('c3', 'e10', 'owned', []), copy('c4', 'e1', 'given away', ['Home', 'Bedroom']), copy('c5', 'ed1', 'owned', [])];
+      const { entries } = buildLibrary([...euripides, edited, ...copies]);
+      same(viewEntries(entries).map(entry => entry.edition.volume || entry.edition.title), ['The Divine Comedy', '1', '2', '10']);
+      equal(entries.find(entry => entry.id === 'ed1').authorSort, 'Galassi, Jonathan');
+      same(viewEntries(entries, { location: ['Home', 'Bedroom'] }).length, 0);
+      same(entries.find(entry => entry.id === 'e1').location, ['Home', 'Office']);
+      equal(sortNameOf({ name: 'Martin Luther King Jr.' }), 'King, Martin Luther, Jr.');
+    },
+  },
+  {
+    name: 'a book added on one phone while the other trashed its work still shows the work, its author and date',
+    fn() {
+      const { entries } = buildLibrary([augustine, { ...confessions, trashed: '2026-12-24' }, chadwick]);
+      same([entries[0].works.length, entries[0].authorLine, entries[0].sortYear], [1, 'Augustine', 397]);
     },
   },
 ];

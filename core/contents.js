@@ -14,7 +14,7 @@ const PLAIN_SEPARATOR = /\s+[-–]\s+/g;
 // era, or a century. "Romans 1 - 8" and "Catch - 22" have none.
 const CLEARLY_A_DATE = /\d{3}|\d\s*(?:b\.?\s?c|a\.?\s?d|c\.?\s?e)|\d(?:st|nd|rd|th)\b/i;
 // "trans. Edward Sittler" or "translated by Edward Sittler", as a part of its own.
-const TRANSLATOR_PART = /^(?:trans\.|translated by)\s+(.+)$/i;
+const TRANSLATOR_PART = /^(?:trans\.(?:\s+by)?|translated by)\s+(.+)$/i;
 
 /**
  * The names typed in a box of people (authors, translators, editors) or on a
@@ -129,7 +129,10 @@ export function tidyPastedContents(text) {
   const stripped = lines.map(withoutPage);
   const numbered = lines.filter((line, i) => line !== stripped[i]).length;
   // Taking the numbers off must not make lines alike: "Psalm 23" and "Psalm 51" are titles, not pages.
-  const pageColumn = lines.length > 1 && numbered / lines.length >= 0.6 && new Set(stripped).size === stripped.length;
+  // Pages only ever go up, and are not all years: "Sevastopol in December 1854", "… in May 1855" keep theirs.
+  const numbers = lines.filter((line, i) => line !== stripped[i]).map(line => Number(line.match(/\d+$/))).filter(Boolean);
+  const mayBePages = numbers.every((number, i) => !i || number >= numbers[i - 1]) && !(numbers.length && numbers.every(number => number >= 1400 && number <= 2100));
+  const pageColumn = mayBePages && lines.length > 1 && numbered / lines.length >= 0.6 && new Set(stripped).size === stripped.length;
   const works = [];
   for (const line of pageColumn ? stripped : lines) {
     const translated = line.replace(/\s+translated by\s+/i, ' — trans. ');

@@ -3,7 +3,7 @@
 import { makeId, isId, ID_ALPHABET } from '../ids.js';
 import { newRecord, withField, recordToFileText, FIELDS, migrate, FORMAT_VERSION, imageEntry, withNewImage } from '../records.js';
 import { validateRecord } from '../validate.js';
-import { mergeRecords } from '../merge.js';
+import { mergeRecords, ontoCurrent } from '../merge.js';
 import { keyBetween, keysForShelf, keysAfterMove } from '../shelf-order.js';
 import { escapeHtml } from '../html.js';
 import { editionToCsl, cslName, volumeOfSet, editionForCitation, originalDateOf } from '../zotero.js';
@@ -693,6 +693,31 @@ export const tests = [
       const priced = withField(chadwick, 'publisher', 'Clarendon Press', T1);
       const both = mergedBothWays(mine, priced, chadwick);
       same([both.contentsToCome, both.publisher], [true, 'Clarendon Press'], 'an edit elsewhere leaves it waiting');
+    },
+  },
+  {
+    name: 'records made from an earlier moment are brought onto what came between; a new one is saved as it is',
+    fn() {
+      const T = '2026-12-24T12:00:00Z';
+      const drawn = newRecord('copy', 'c00000000001', T, { edition: 'e1', added: '2026-12-24' });
+      const theirs = withField(drawn, 'notes', 'A gift', '2026-12-24T12:30:00Z');
+      const made = withField(drawn, 'value', 45, '2026-12-24T13:00:00Z');
+      const before = new Map([[drawn.id, drawn]]);
+      const [saved] = ontoCurrent([made], before, new Map([[drawn.id, theirs]]));
+      same([saved.notes, saved.value], ['A gift', 45]);
+      equal(ontoCurrent([made], before, before)[0], made, 'nothing came between');
+      equal(ontoCurrent([made], new Map(), new Map())[0], made, 'a new record');
+    },
+  },
+  {
+    name: 'a book trashed and restored before the next sync stays restored',
+    fn() {
+      const T = '2026-12-24T12:00:00Z';
+      const base = newRecord('copy', 'c00000000002', T, { edition: 'e1', added: '2026-12-24' });
+      const trashed = withField(base, 'trashed', '2026-12-24', '2026-12-24T12:10:00Z'); // reached GitHub, its answer lost
+      const restored = withField(trashed, 'trashed', null, '2026-12-24T12:20:00Z');
+      equal(mergeRecords(restored, trashed, base).trashed, null);
+      equal(mergeRecords(trashed, restored, base).trashed, null, 'the same in either order');
     },
   },
 ];

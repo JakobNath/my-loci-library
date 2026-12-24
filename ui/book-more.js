@@ -58,7 +58,7 @@ export function setHtml(entry, library) {
  * @param {{ entries: object[] }} library
  */
 export function relatedHtml(entry, library) {
-  const workIds = new Set(entry.edition.contents.map(piece => piece.work));
+  const workIds = new Set(entry.edition.contents.map(piece => piece.work).filter(Boolean)); // a short piece has no work of its own
   const others = library.entries.filter(other => other.id !== entry.id && !sameSet(entry, other) && other.edition.contents.some(piece => workIds.has(piece.work)));
   if (!others.length) return '';
   // Beside other editions of one work: which of them print it in its original language ("Greek text: Plato I").

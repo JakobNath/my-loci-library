@@ -200,10 +200,11 @@ export function render(container, state, actions) {
       duplicates = editionsWithIsbn(isbn, state.library.entries);
     }
     if (duplicates.length) return askAboutDuplicate(duplicates[0]);
-    // The work search is asked once, alongside: for date suggestions, and for authors the edition record lacks.
-    const workSearch = searchWork(isbn);
-    const work = lookUpWork(isbn, fetch, workSearch).catch(() => NO_WORK);
     const lookups = state.settings.lookups || { openLibrary: true, hathiTrust: true, googleBooks: true };
+    // The work search is asked once, alongside: for date suggestions, and for authors the edition record
+    // lacks. With Open Library turned off in Settings it is not asked for this either.
+    const workSearch = lookups.openLibrary === false ? Promise.resolve(null) : searchWork(isbn);
+    const work = lookups.openLibrary === false ? NO_WORK : lookUpWork(isbn, fetch, workSearch).catch(() => NO_WORK);
     const key = state.device.googleBooksKey || '';
     const problems = [];
     const ask = (lookUp, name) => lookUp().catch(error => { problems.push(error.message); return null; }).then(found => ({ found, name }));
@@ -659,13 +660,16 @@ export function render(container, state, actions) {
         ${choiceHtml('back', 'Wrong book', 'Back to scanning')}</div>`;
   }
 
+  // The book already held as this volume of a known set, if any.
+  const heldVolume = (set, label) => state.library.entries.find(entry => entry.edition.set && normalizeForSearch(entry.edition.set) === normalizeForSearch(set.set)
+    && normalizeForSearch(entry.edition.volume || '') === normalizeForSearch(label));
+
   // Which volume of a known set: its volumes as the list names them.
   function knownVolumeStep() {
     const set = book.knownSet;
     const next = setInfo && setInfo.nextVolume ? ` Next after the last one added: ${setInfo.nextVolume}.` : '';
-    const held = new Set(state.library.entries.filter(entry => entry.edition.set && normalizeForSearch(entry.edition.set) === normalizeForSearch(set.set)).map(entry => normalizeForSearch(entry.edition.volume || '')));
     const choicesHtml = set.volumes.map(volume => choiceHtml('volume', volume.title ? `${volume.label} · ${volume.title}` : volume.label,
-      held.has(normalizeForSearch(volume.label)) ? 'Already in the library: this adds another copy' : '', volume.label)).join('');
+      heldVolume(set, volume.label) ? 'Already in the library' : '', volume.label)).join('');
     return `<h2 class="step-title">${escapeHtml(`Which volume of ${set.set} is this?`)}</h2>
       <p class="step-hint">${escapeHtml(`The number on the spine.${next} Its works are then taken from the list.`)}</p>
       <div class="choices">${choicesHtml}${choiceHtml('volume-other', 'Not in the list', 'Type its details instead')}</div>${backHtml()}`;
@@ -685,7 +689,13 @@ export function render(container, state, actions) {
       if (book !== current) return;
       if (book.step === 'date') drawAgain();
       const note = book.step === 'works' && stepArea.querySelector('[data-wikidata-arrived]');
-      if (note) { note.hidden = false; if (text) note.textContent = text; }
+      if (!note) return;
+      note.hidden = false;
+      if (!text) return;
+      // It failed: said in place of "Asking…", with a way to ask again.
+      note.innerHTML = `${escapeHtml(text)} <button type="button" class="chip" data-action="wikidata-again">Try again</button>`;
+      const asking = stepArea.querySelector('[data-wikidata-asking]');
+      if (asking) asking.remove();
     };
     // Open Library's Wikidata ID for the work's author finds the works however the name is spelt (Dostoevsky).
     const authorIds = current.work && current.work.author && current.work.author.wikidata ? [current.work.author.wikidata] : [];
@@ -753,7 +763,7 @@ export function render(container, state, actions) {
     const problem = book.wikidataProblem.key === book.wikidataAsked ? book.wikidataProblem.message : '';
     // After a failure the question can always be asked again, whether or not anything was corrected.
     if (problem) return `<p class="step-hint">${escapeHtml(problem)} <button type="button" class="chip" data-action="wikidata-again">Try again</button></p>`;
-    if (book.wikidataAnswered !== book.wikidataAsked) return `<p class="step-hint">Asking Wikidata about these works…${again}</p>${arrived}`;
+    if (book.wikidataAnswered !== book.wikidataAsked) return `<p class="step-hint" data-wikidata-asking>Asking Wikidata about these works…${again}</p>${arrived}`;
     const known = cards.filter(card => wikidataOf(card.title));
     const datable = cards.filter(card => !card.date && !card.dateUnknown && (wikidataOf(card.title) || {}).date && !wikidataOf(card.title).posthumous);
     const text = known.length ? `Wikidata knows ${known.length} of these works; its dates and original titles are shown on their cards.`
@@ -1111,7 +1121,13 @@ export function render(container, state, actions) {
       if (!book.byHand) book.fixing = false;
       return next();
     }
-    if (action === 'volume') { chooseVolume(value); return next(); }
+    if (action === 'volume') {
+      // One already held is offered another copy, as a scanned ISBN is, not a second record of the same book.
+      const held = book.knownSet && heldVolume(book.knownSet, value);
+      if (held) return askAboutDuplicate(held);
+      chooseVolume(value);
+      return next();
+    }
     if (action === 'volume-other') {
       // Without the list: the person types the volume's details, as for a book not found online.
       Object.assign(book, { volumeSkipped: true, knownVolume: null, fixing: !setInfo });

@@ -258,4 +258,29 @@ export const tests = [
       ok(parseDating('1806-1812, 1857').problem.includes('Revised later?'), 'two dates point to the revision box');
     },
   },
+  {
+    name: 'a month and a year ("3/1945") is refused, not read as the years 3 to 1945',
+    fn() {
+      for (const typed of ['3/1945', '05/1944', '12-1912']) equal(parseDating(typed).ok, false, typed);
+      same([parseDating('43 BC – 17').ok, parseDating('30–33').ok], [true, true]);
+    },
+  },
+  {
+    name: 'a BC span is shown so that it reads back to the same years',
+    fn() {
+      for (const [from, to] of [[-479, -55], [-500, -450], [-1200, -900], [-100, -44], [-399, -395], [-44, -43], [-10, -5]]) {
+        const { earliest, latest } = parseDating(formatYearRange(from, to)).dating;
+        same([earliest, latest], [from, to], formatYearRange(from, to));
+      }
+      equal(formatYearRange(-479, -55), '479 BC – 55 BC');
+    },
+  },
+  {
+    name: 'before a century ends where it begins, after one begins where it ends, and "between … and …" is a range',
+    fn() {
+      const read = text => { const { earliest, latest } = parseDating(text).dating; return [earliest, latest]; };
+      same([read('before 2nd c.'), read('after 4th c. BC'), read('before 1517')], [[null, 101], [-301, null], [null, 1517]]);
+      same(read('between 1912 and 1915'), [1912, 1915]);
+    },
+  },
 ];

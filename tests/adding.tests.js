@@ -2,10 +2,12 @@
 // collection's cards (ui/add-works.js), the questions asked once for a whole
 // book (ui/add-questions.js) and the help beside every date box (ui/date-help.js). Runs in Node too (tests/core.test.mjs).
 
-import { cardsFromLines, contentsFromCards, workDetailsFromCards, fillAuthorlessCards, answerRestUnknown, cardAction, cardHtml, worksStepHtml } from '../ui/add-works.js';
-import { languageStepHtml, subjectsStepHtml } from '../ui/add-questions.js';
+import { cardsFromLines, contentsFromCards, linesFromCards, workDetailsFromCards, fillAuthorlessCards, answerRestUnknown, cardAction, cardHtml, worksStepHtml } from '../ui/add-works.js';
+import { fieldHtml, languageStepHtml, subjectsStepHtml } from '../ui/add-questions.js';
 import { dateRuleHtml, UNUSUAL_CASES } from '../ui/date-help.js';
 import { parseDating } from '../core/dating.js';
+import { checkRows } from '../core/add-check.js';
+import { tidyPastedContents } from '../core/contents.js';
 import { equal, same, ok } from '../core/tests/check.js';
 
 const about = (more = {}) => ({ wikidataOf: () => null, listDateOf: () => '', missing: new Set(), bookAuthors: [], deaths: [], ...more });
@@ -95,6 +97,32 @@ export const tests = [
       ok(later.includes('What language were most of these works first written in?') && later.includes('once it is listed'), later);
       ok(!later.includes('name="originalTitle"') && languageStepHtml(book).includes('name="originalTitle"'), 'only a single work has one');
       ok(subjectsStepHtml(book, { categories: [], tags: [] }, [], true).includes('For every work in this book'));
+    },
+  },
+  {
+    name: 'a collection\'s cards are saved as they stand, and a work called "1984" is not read as a date',
+    fn() {
+      const [card] = cardsFromLines('George Orwell — 1984 — 1949', null);
+      same(linesFromCards([{ ...card, date: '' }]), [{ author: 'George Orwell', title: '1984', date: null, translator: null }]);
+    },
+  },
+  {
+    name: 'a book joined to a work already held shows that work\'s details on the check, and none is called missing',
+    fn() {
+      const book = { found: { title: 'The Republic', authors: ['Plato'] }, language: '', category: '', tags: [], copy: {}, unknown: new Set() };
+      const linkedWork = { originalLanguage: 'Greek', originalTitle: 'Πολιτεία', category: 'Philosophy', tags: ['Justice'] };
+      const rows = checkRows(book, { linkedWork, linkedDating: 'c. 375 BC' })[1].rows;
+      same(rows.map(row => [row.value.split(' (')[0], row.state]), [['Greek', 'filled'], ['Πολιτεία', 'filled'], ['c. 375 BC', 'filled'], ['Philosophy', 'filled'], ['Justice', 'filled']]);
+    },
+  },
+  {
+    name: 'a price or height box takes cents, and a pasted list keeps years written as the app writes them',
+    fn() {
+      ok(fieldHtml('Price paid', 'price', '', { type: 'number' }).includes('step="any"'));
+      same(tidyPastedContents('Augustine — Confessions — 397\nAnselm — Proslogion — c. 1077\nAquinas — Summa Theologiae — c. 1265').split('\n').map(line => line.split(' — ')[2]), ['397', 'c. 1077', 'c. 1265']);
+      same(tidyPastedContents('Romans 1\nGalatians 57\nEphesians 101'), 'Romans\nGalatians\nEphesians', 'a page column still goes');
+      const sevastopol = 'Sevastopol in December 1854\nSevastopol in May 1855\nSevastopol in August 1855';
+      equal(tidyPastedContents(sevastopol), sevastopol, 'years in titles stay');
     },
   },
 ];

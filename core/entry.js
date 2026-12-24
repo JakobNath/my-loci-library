@@ -456,6 +456,9 @@ export function recordsFromForm(form, existing, context) {
       const match = matches[i];
       if (line.work) { contents.push(entryFor(line.work.id)); continue; }
       // A line still as the list gives it takes the list's details; a line a person changed is saved as typed.
+      // What was given for this work alone (its card while adding). Matched by title and, when the row
+      // names one, author: Sappho's and Alcaeus's "Fragments" are two works.
+      const own = (form.workDetails || []).find(row => key(row.title) === key(line.title) && (row.author === undefined || key(row.author) === key(line.author || ''))) || {};
       const listed = knownSet.works.find(item => key(item.title) === key(line.title) && key(item.author) === key(line.author || ''));
       if (listed && listed.piece) {
         const piece = { title: line.title, author: line.author || null, originalTitle: listed.originalTitle || null, date: line.date || null };
@@ -468,7 +471,7 @@ export function recordsFromForm(form, existing, context) {
         && (context.setWorks || []).find(work => key(work.title) === key(line.title) && sameAuthors(work, line));
       if (inSet) {
         dateIfNone(inSet, line, listed);
-        contents.push({ work: inSet.id, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: null, pages: listed.pages || null, cite: false });
+        contents.push({ work: inSet.id, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: textOrNull(own.version), pages: listed.pages || null, cite: false });
         continue;
       }
       // A line a person joined to a work already held ("Possibly the same as…", form.sameWorks:
@@ -477,7 +480,7 @@ export function recordsFromForm(form, existing, context) {
         && context.works && context.works.get(form.sameWorks[key(line.title)]);
       if (joined) {
         dateIfNone(joined, line, listed);
-        contents.push({ work: joined.id, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: null, pages: (listed && listed.pages) || null, cite: false });
+        contents.push({ work: joined.id, piece: null, extent: 'complete', translator: translatorOf(line, listed), version: textOrNull(own.version), pages: (listed && listed.pages) || null, cite: false });
         continue;
       }
       const ids = authorIds(namesOn(line));
@@ -498,8 +501,6 @@ export function recordsFromForm(form, existing, context) {
       // A new work in a collection takes the language, category and tags asked once for the whole book,
       // and from a known set's list its own original title and language. What was given for this work
       // alone (its card while adding, form.workDetails) comes first.
-      // Matched by title and, when the row names one, author: Sappho's and Alcaeus's "Fragments" are two works.
-      const own = (form.workDetails || []).find(row => key(row.title) === key(line.title) && (row.author === undefined || key(row.author) === key(line.author || ''))) || {};
       const reading = line.date ? datingsFromRows([{ text: line.date, working: true, note }]) : { datings: [], problems: [] };
       // The final revised edition given on the card, beside the first (format 7).
       const revision = own.revised ? withRevision(reading.datings, own.revised, null) : { datings: reading.datings, problems: [] };
