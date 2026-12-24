@@ -179,7 +179,8 @@ export function render(container, state, actions) {
         const candidate = candidates[Number(button.dataset.value)];
         if (!candidate) startBook({ title: text.trim() }, NO_WORK);
         else if (candidate.isbn) lookUpIsbn(candidate.isbn);
-        else startBook({ title: candidate.title, authors: candidate.authors }, NO_WORK);
+        // An old edition without an ISBN: what the search showed of it is filled in, and the steps ask for the rest.
+        else startBook({ title: candidate.title, authors: candidate.authors, publisher: candidate.publisher }, NO_WORK);
       };
     } catch (error) {
       showMessage(`${error.message} The book can still be entered by hand.`);
@@ -207,7 +208,7 @@ export function render(container, state, actions) {
     const work = lookups.openLibrary === false ? NO_WORK : lookUpWork(isbn, fetch, workSearch).catch(() => NO_WORK);
     const key = state.device.googleBooksKey || '';
     const problems = [];
-    const ask = (lookUp, name) => lookUp().catch(error => { problems.push(error.message); return null; }).then(found => ({ found, name }));
+    const ask = (lookUp, name) => lookUp().catch(error => { problems.push({ name, message: error.message }); return null; }).then(found => ({ found, name }));
     // HathiTrust, Open Library and, with a key, Google Books are asked at the same moment, so asking all is no slower.
     // Open Library comes first here: HathiTrust's record may describe an older printing with the same ISBN,
     // so it fills only what Open Library lacks, except the works inside, which it lists best (core/book-data.js).
@@ -236,7 +237,9 @@ export function render(container, state, actions) {
     // A year too early for a book with an ISBN was left out (core/book-data.js); with no other year, "Is this the book?" says why.
     const early = answers.map(answer => answer.found).find(answer => answer && isYearTooEarly(answer));
     const yearSetAside = found && !found.year && early ? early.year : '';
-    startBook(found ? { ...found, sources, yearSetAside } : { isbn }, namedWork, found ? '' : problems[0] || '');
+    // Without a key Google Books refuses as often as not, so only the other two are worth naming.
+    const unanswered = problems.map(problem => problem.name).filter(name => name !== 'Google Books' || key);
+    startBook(found ? { ...found, sources, yearSetAside, unanswered } : { isbn }, namedWork, found ? '' : problems.length ? problems[0].message : '');
   }
 
   // A held book in one line: its volume, place and the day it was added, so the book meant is
@@ -427,6 +430,14 @@ export function render(container, state, actions) {
     return Boolean(language && !isEnglish(language));
   }
 
+  // The languages of the book itself, as they will be saved.
+  function languagesToSave() {
+    return editionLanguages({
+      typed: isTranslated() ? shownBookLanguages() : '', found: book.found.languages || [],
+      original: originalLanguage(), isTranslated: isTranslated(),
+    });
+  }
+
   // What the must-field rules need to know beyond the book itself (core/add-check.js).
   function about() {
     return { translated: isTranslated(), bookLanguages: isTranslated() ? shownBookLanguages() : '', single: book.contents === null && !isAwaitingContents(), contentsToCome: isAwaitingContents(), steps: steps() };
@@ -574,7 +585,7 @@ export function render(container, state, actions) {
       book: bookStep, volume: () => (book.knownSet ? knownVolumeStep() : volumeStepHtml(book, setInfo)), edition: () => editionStepHtml(book), contents: contentsStep, work: workStep, date: dateStep,
       language: () => languageStepHtml(book, isAwaitingContents()), subjects: () => subjectsStepHtml(book, subjectChoices(), categoriesFromSubjects(book.found.subjects || []), isAwaitingContents()),
       translation: () => translationStepHtml({ ...book, bookLanguages: shownBookLanguages() }, isTranslated(), bookLanguageChoices(originalLanguage())), translators: () => workTranslatorsStepHtml(book, linesFromCards(book.cards)), cover: coverStep, spine: spineStep, binding: bindingStep, where: whereStep, copy: () => copyStepHtml(book),
-      works: () => { askAboutCards(); return worksStepHtml(book, worksAbout()); }, check: () => checkStepHtml(checkRows(book, { ...about(), linkedDating: linkedDating(), linkedWork: linkedWork() }), book.found.title),
+      works: () => { askAboutCards(); return worksStepHtml(book, worksAbout()); }, check: () => checkStepHtml(checkRows(book, { ...about(), bookLanguages: languagesToSave().join(', '), linkedDating: linkedDating(), linkedWork: linkedWork() }), book.found.title),
     }[book.step];
     // A must field left empty on Next: named at the top, with "Don't know" (the cards mark their own).
     const missing = book.nudged === book.step && book.step !== 'works' ? mustMissing(book, book.step, about()) : [];
@@ -644,6 +655,9 @@ export function render(container, state, actions) {
     const missing = [noAuthor && 'author', ...later].filter(Boolean);
     const missingText = [noAuthor ? 'Tap "Fix details" to add the author.' : '', later.length ? `The next step asks for the ${later.join(' and ')}.` : ''].filter(Boolean).join(' ');
     const earlyHtml = found.yearSetAside && !found.year ? escapeHtml(` The record's year, ${found.yearSetAside}, is older than ISBNs, so it is an earlier printing's.`) : '';
+    // One source alone may describe another printing (HathiTrust's 1975 for a book of 2004), so a silent one is named.
+    const silent = found.unanswered || [];
+    const silentHtml = silent.length ? `<p class="step-hint is-missing">${escapeHtml(`${silent.join(' and ')} did not answer, so check the publisher, year and pages against the book.`)} <button type="button" class="chip" data-action="look-again">Look it up again</button></p>` : '';
     // Loeb's own style of title, offered for a tap, since some Loebs are titled by one work.
     const loeb = loebStyleTitle(found);
     const loebHtml = loeb ? `<p class="step-hint">${escapeHtml(`Loeb's own style: ${loeb}`)} <button type="button" class="chip" data-action="loeb-title">Use this title</button></p>` : '';
@@ -655,7 +669,7 @@ export function render(container, state, actions) {
     return `<h2 class="step-title">Is this the book?</h2><p class="step-hint">${foundOnHtml}</p>
       <div class="found">${coverHtml}<div><p class="found-title">${escapeHtml(found.title)}</p><p class="found-sub">${escapeHtml(found.subtitle)}</p>
         <p class="found-meta">${detailsHtml}</p><p class="found-meta">${peopleHtml}</p></div></div>
-      ${loebHtml}${missing.length ? `<p class="step-hint is-missing">${escapeHtml(`Missing online: ${missing.join(', ')}. ${missingText}`)}${earlyHtml}</p>` : ''}
+      ${silentHtml}${loebHtml}${missing.length ? `<p class="step-hint is-missing">${escapeHtml(`Missing online: ${missing.join(', ')}. ${missingText}`)}${earlyHtml}</p>` : ''}
       <div class="choices">${choiceHtml('yes', 'Yes, this is it')}${book.contentsOffered ? '' : choiceHtml('several', 'Yes, and it holds several works', 'Collected works or an anthology: list them next')}${choiceHtml('fix', 'Fix details', noAuthor ? 'Add the author' : 'Correct the title, authors, editors or translators')}
         ${choiceHtml('back', 'Wrong book', 'Back to scanning')}</div>`;
   }
@@ -862,7 +876,7 @@ export function render(container, state, actions) {
     const names = [...possibleEditors(book.found.authors, parseContentsLines(lines)), ...book.authorsAsEditors];
     if (!names.length) return '';
     const ticksHtml = names.map(name => `<label class="check"><input type="checkbox" name="authorEdited" value="${attr(name)}"${book.authorsAsEditors.includes(name) ? ' checked' : ''}> ${escapeHtml(`${name} edited this collection; the works are by others`)}</label>`).join('');
-    return `<p class="step-hint">${escapeHtml(`The record names ${names.join(' and ')} as the author. In a collection that is often the editor.`)}</p>${ticksHtml}`;
+    return `<p class="step-hint">${escapeHtml(`${book.byHand ? 'You named' : 'The record names'} ${names.join(' and ')} as the author. In a collection that is often the editor.`)}</p>${ticksHtml}`;
   }
 
   // The ticked record authors move to "Edited by"; an unticked one goes back among the authors.
@@ -1185,6 +1199,7 @@ export function render(container, state, actions) {
     if (action === 'same-printing') { book.found.firstPrinted = book.found.year; return drawStep(); }
     if (action === 'add-isbn') { book.otherIsbnsText = [book.otherIsbnsText, value].filter(Boolean).join('; '); return drawStep(); }
     if (action === 'original-title') { book.originalTitle = book.work.workTitle; return drawStep(); }
+    if (action === 'look-again') return lookUpIsbn(book.found.isbn);
     if (action === 'loeb-title') { Object.assign(book.found, { title: loebStyleTitle(book.found), subtitle: '' }); book.loebTitle = true; return drawStep(); }
     if (action === 'book-languages') { book.bookLanguages = value; return drawStep(); }
     // "Various translators": no one is named for the whole book; it answers the translator, whose box is emptied.
@@ -1268,16 +1283,12 @@ export function render(container, state, actions) {
     // One whose contents are to come has no work, date or original title of its own yet, whatever was answered before going back.
     const awaiting = isAwaitingContents();
     const isOneWork = book.contents === null && !awaiting;
-    const languages = editionLanguages({
-      typed: isTranslated() ? shownBookLanguages() : '', found: found.languages,
-      original: originalLanguage(), isTranslated: isTranslated(),
-    });
     const form = {
       title: found.title, subtitle: found.subtitle, authors: found.authors, contributors: contributorsFromSteps(found.contributors, book.translator, book.editors),
       variousTranslators: book.variousTranslators,
       publisher: found.publisher, place: found.place, year: found.year, firstPrinted: found.firstPrinted || '', editionStatement: found.editionStatement,
       series: found.series || '', seriesNumber: found.seriesNumber || '', set: found.set || '', volume: found.volume || '',
-      isbn: found.isbn, otherIsbns: book.otherIsbnsText, pages: found.pages, languages, medium: 'physical', logosId: '',
+      isbn: found.isbn, otherIsbns: book.otherIsbnsText, pages: found.pages, languages: languagesToSave(), medium: 'physical', logosId: '',
       contents: collection ? contentsFromCards(book.cards) : awaiting ? '' : book.contents, contentsLines: collection ? linesFromCards(book.cards) : undefined, workId: isOneWork ? book.workId : null,
       version: isOneWork ? book.version : undefined,
       knownWorks: book.knownVolume && book.contents !== null ? { set: book.knownSet.set, works: book.knownVolume.works } : null,

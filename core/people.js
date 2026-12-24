@@ -46,6 +46,9 @@ function sameLoosely(a, b) {
 const BODY_WORDS = /\b(?:church|kirche|council|synod|society|association|committee|commission|conference|congregation|university|institute|academy|ministry|gesellschaft|verein)\b/i;
 const isBody = name => BODY_WORDS.test(name);
 
+// What a record writes where it knows no author.
+const NO_ONE = /^(?:various|various authors|anon(?:ymous)?\.?|unknown|n\/a)$/i;
+
 // What may follow a surname's comma without being the forenames: "Martin Luther King, Jr.", "Henry VIII, II".
 const NAME_SUFFIX = /^(?:jr|sr|[ivx]+)\.?$/i;
 
@@ -57,18 +60,21 @@ const NAME_SUFFIX = /^(?:jr|sr|[ivx]+)\.?$/i;
  * a name filed surname first is turned round: "Montaigne, Michel de" is
  * "Michel de Montaigne". A name with dates, a body's name, or "King, Jr." is
  * left as it is.
- * @param {string} name as a record gives it
+ * @param {string} given the name as a record gives it
  * @param {{ work?: { author: { name: string, otherNames?: string[] }|null }|null, known?: string[] }} context
  *   work: from workFromOpenLibrary (its author's other names); known: author names in the library
  * @returns {string}
  */
-export function authorName(name, { work = null, known = [] } = {}) {
+export function authorName(given, { work = null, known = [] } = {}) {
+  const name = given.replace(/\s*\(\d{3,4}\s*[–-]\s*(?:\d{3,4})?\)$/, ''); // "Martin Buber (1878–1965)"
   const author = work && work.author;
   const isThisAuthor = author && (author.name === name || samePerson(author.name, name));
   const forms = [name, ...(isThisAuthor ? [author.name, ...(author.otherNames || [])] : [])].map(form => form.toLowerCase());
   const held = known.find(knownName => forms.includes(knownName.toLowerCase()));
   if (held) return held;
   const parts = name.split(',').map(part => part.trim());
+  // "Athanasius Saint, Patriarch of Alexandria", "Clement, of Alexandria": what follows is a title or a byname, never forenames.
+  if (parts.length === 2 && /^(?:of|the)\b|\bof\b/.test(parts[1])) return /^\p{Ll}/u.test(parts[1]) ? `${parts[0]} ${parts[1]}` : parts[0].replace(/\s+Saint$/, '');
   if (parts.length !== 2 || !parts[0] || !parts[1] || /\d/.test(name) || NAME_SUFFIX.test(parts[1]) || isBody(name)) return name;
   return `${parts[1]} ${parts[0]}`;
 }
@@ -87,7 +93,11 @@ export function authorName(name, { work = null, known = [] } = {}) {
  * - an edition's author whom Open Library's work record does not list
  *   (Emily Wilson on Homer's Iliad) becomes a translator when the work is
  *   old (its author died more than a century before this printing, or was
- *   named in another script), and otherwise another contributor (a foreword).
+ *   named in another script), and otherwise another contributor (a foreword);
+ * - "Various" and "Anonymous" are no one's name;
+ * - the one author of both the book and its work stays the author when the
+ *   title page names them only as translator, as every Anchor Bible volume
+ *   does ("Introduction, translation, and notes by Raymond E. Brown").
  * @param {import('./lookup.js').Found} found the merged answer
  * @param {{ search?: object|null, work?: { author: { name: string, born: number|null, died: number|null }|null }|null, known?: string[] }} context
  *   search: Open Library's work search answer; work: from workFromOpenLibrary; known: author names in the library
@@ -100,7 +110,7 @@ export function tidyPeople(found, { search = null, work = null, known = [] } = {
   const inOtherScript = found.authors.some(name => !latin(name)) || (doc.author_name || []).some(name => !latin(name));
   const latinAuthors = found.authors.map(name => authorName(nameInLatin(tidy(name), others, known), { work, known }));
   // A contributor misspelt in the statement of responsibility takes the author list's spelling.
-  const contributors = found.contributors.map(person => {
+  let contributors = found.contributors.map(person => {
     const author = person.role === 'author' ? null : latinAuthors.find(name => !samePerson(person.name, name) && sameLoosely(person.name, name));
     return author ? { ...person, name: author } : person;
   });
@@ -109,7 +119,17 @@ export function tidyPeople(found, { search = null, work = null, known = [] } = {
   let authors = latinAuthors
     .filter(name => !named.some(person => samePerson(person.name, name)))
     .filter(name => !(hasEditor && isBody(name)))
+    .filter(name => !NO_ONE.test(name))
     .filter(name => !found.publisher || companyKey(name) !== companyKey(found.publisher));
+  // The one author the edition and its work both name, moved aside above only for being its translator.
+  const [only] = latinAuthors;
+  const workNames = doc.author_name || [];
+  const isOnlyAuthor = !authors.length && latinAuthors.length === 1 && workNames.length === 1 && samePerson(workNames[0], only);
+  const theirRoles = named.filter(person => isOnlyAuthor && samePerson(person.name, only));
+  if (theirRoles.length && theirRoles.every(person => person.role === 'translator')) {
+    authors = [only];
+    contributors = contributors.filter(person => !theirRoles.includes(person));
+  }
   // The same person given twice (once in each script) is kept once.
   authors = authors.filter((name, i) => authors.findIndex(other => samePerson(other, name)) === i);
   const workAuthors = (doc.author_name || []).map(name => authorName(nameInLatin(tidy(name), others, known), { work, known }));

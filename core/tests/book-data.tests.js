@@ -3,7 +3,7 @@
 // answers recorded in core/tests/answers/ on 10 November 2026.
 
 import { fromLibraryOfCongress, fromHathiTrust, heightInMm } from '../marc.js';
-import { fromOpenLibraryEdition, fromGoogleBooksVolume, mergeFound, withLibraryContents, bindingFromFormat, sizesFromDimensions, googleKeyVerdict } from '../book-data.js';
+import { fromOpenLibraryEdition, fromGoogleBooksVolume, mergeFound, withLibraryContents, withLibraryAuthors, isWorkTitle, bindingFromFormat, sizesFromDimensions, googleKeyVerdict } from '../book-data.js';
 import { seriesFromSubtitle, isYearTooEarly, categoriesFromSubjects, isFacingPageSeries, startingBookLanguages, bookLanguageChoices, loebStyleTitle } from '../book-data.js';
 import { fromOpenLibrary, fromGoogleBooks, contributorsFrom, cleanPages, emptyFound } from '../lookup.js';
 import { equal, same, ok } from './check.js';
@@ -416,7 +416,7 @@ export const tests = [
       const read = (...rows) => worksFromWikidata({ results: { bindings: rows } }, ['Capital']).get('Capital');
       same(read(row('Karl Marx', '1883-03-14T00:00:00Z'), row('Friedrich Engels', '1895-08-05T00:00:00Z')).deaths,
         [{ name: 'Karl Marx', died: 1883 }, { name: 'Friedrich Engels', died: 1895 }]);
-      same(read(row('Plato', '-0348-01-01T00:00:00Z'), row('Plato', '-0347-01-01T00:00:00Z')).deaths, [{ name: 'Plato', died: -347 }], 'of two dates given, the later');
+      same(read(row('Plato', '-0347-01-01T00:00:00Z'), row('Plato', '-0346-01-01T00:00:00Z')).deaths, [{ name: 'Plato', died: -347 }], 'of two dates given, the later');
       same(read(row('Karl Marx')).deaths, []);
       // Wikidata writes "died, but when is not known" as an address, not a date.
       const unknown = read(row('Karl Marx', 'http://www.wikidata.org/.well-known/genid/8f2a'));
@@ -584,6 +584,71 @@ export const tests = [
       equal(loebStyleTitle({ ...found, volume: '' }), '', 'no volume number, no offer');
       equal(loebStyleTitle({ ...found, series: 'Penguin Classics' }), '', 'only Loebs');
       equal(loebStyleTitle({ ...found, title: 'Euripides IV: Ion. Hippolytus. Medea. Alcestis' }), '', 'already so titled');
+    },
+  },
+  {
+    name: 'an exact BC year is Wikidata\'s own: its query service counts a year 0, and 44 BC comes as -0043',
+    fn() {
+      equal(wikidataDateText('-0043-01-01T00:00:00Z', 9), '44 BC');
+      equal(wikidataDateText('0000-01-01T00:00:00Z', 9), '1 BC');
+      equal(wikidataDateText('-0360-01-01T00:00:00Z', 8), 'c. 360 BC', 'a decade comes as it is');
+    },
+  },
+  {
+    name: 'Wikidata is asked for a play\'s first performance, which counts as its publication',
+    fn() {
+      ok(worksQuery(['Hamlet'], 'William Shakespeare').includes('(p:P1191 psv:P1191)'), 'the query');
+      const row = { work: { value: 'http://www.wikidata.org/entity/Q1415903' }, title: { value: 'Philoctetes' }, authorName: { value: 'Sophocles' },
+        kind: { value: 'http://www.wikidata.org/prop/P1191' }, time: { value: '-0408-01-01T00:00:00Z' }, precision: { value: '9' } };
+      const play = worksFromWikidata({ results: { bindings: [row] } }, ['Philoctetes']).get('Philoctetes');
+      same([play.date, play.dateKind], ['409 BC', 'published']);
+    },
+  },
+  {
+    name: 'Wikidata is asked in usual capitals, and for a surname with its accents',
+    fn() {
+      ok(worksQuery(['The brothers Karamazov'], 'Fyodor Dostoevsky').includes('"The Brothers Karamazov"@en'), 'capitals added');
+      ok(worksQuery(['War And Peace'], 'Leo Tolstoy').includes('"War and Peace"@en'), 'capitals taken off');
+      const query = worksQuery(['Wuthering Heights'], 'Emily Bronte\u0308');
+      ok(query.includes('"bronte"') && query.includes('"brontë"'), 'both spellings');
+    },
+  },
+  {
+    name: 'notes "from" and an introduction "to" something are works; an introduction to the second edition is not',
+    fn() {
+      const works = ['Notes from the Underground', 'Introduction to the Devout Life', 'Notes on the State of Virginia'];
+      const notWorks = ['Notes', 'Introduction to the second edition', 'Notes on the text', 'Notes on contributors', 'Preface to the English translation', 'Introduction by John Bayley'];
+      same([...works, ...notWorks].filter(isWorkTitle), works);
+    },
+  },
+  {
+    name: 'a bookseller\'s record: the series leaves the title, a distributor and "S.l." are left out, each publisher is named once',
+    fn() {
+      const read = fields => mergeFound([fromOpenLibraryEdition({ title: 'X', isbn_13: ['9780679443650'], ...fields }, '9780679443650')]);
+      const tom = read({ title: 'Uncle Tom\'s Cabin (Everyman\'s Library Classics)' });
+      same([tom.title, tom.series], ['Uncle Tom\'s Cabin', 'Everyman\'s Library Classics']);
+      const people = read({ publishers: ['St.Vladimir\'s Seminary Press', 'St. Vladimir\'s Seminary Press', 'Distributed by Random House'], publish_places: ['S.l'] });
+      same([people.publisher, people.place], ['St.Vladimir\'s Seminary Press', '']);
+      equal(read({ edition_name: 'First Scribner Paperback Fiction Edition (4)' }).editionStatement, 'First Scribner Paperback Fiction Edition');
+      same(read({ languages: [{ key: '/languages/grc' }, { key: '/languages/mul' }] }).languages, ['Greek']);
+    },
+  },
+  {
+    name: 'Open Library\'s record of a whole set gives way to a library\'s record of the volume: Wright\'s Jesus and the Victory of God',
+    fn() {
+      const set = { ...emptyFound('openlibrary'), title: 'Christian Origins and the Question of God', year: '1992', describesSet: true };
+      const volume = { ...emptyFound('hathitrust'), title: 'Jesus and the Victory of God', year: '1996', pages: 'xxi, 741' };
+      const { title, year } = mergeFound([set, volume]);
+      same([title, year], ['Jesus and the Victory of God', '1996']);
+    },
+  },
+  {
+    name: 'a second author the title page names is added, whom the record\'s author field leaves out',
+    fn() {
+      const found = { ...emptyFound(''), authors: ['Floyd L. Moreland'] };
+      const answers = statementAuthors => [{ ...emptyFound('openlibrary'), authors: found.authors, statementAuthors }];
+      same(withLibraryAuthors(found, answers(['Floyd L. Moreland', 'Rita M. Fleischer'])).authors, ['Floyd L. Moreland', 'Rita M. Fleischer']);
+      same(withLibraryAuthors(found, answers(['Someone Else', 'Rita M. Fleischer'])).authors, ['Floyd L. Moreland'], 'a statement about other people is not used');
     },
   },
 ];

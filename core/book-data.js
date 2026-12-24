@@ -6,7 +6,7 @@
 // Loeb's style of title.
 
 import { isbn13 } from './entry.js';
-import { emptyFound, combineFound, contributorsFrom, cleanPages, titleCase, tidy, yearOf, listsIsbn, otherIsbnsListed, googleIsbns, samePerson, describesVolumes, isEditionNotPublisher } from './lookup.js';
+import { emptyFound, combineFound, contributorsFrom, cleanPages, titleCase, tidy, yearOf, listsIsbn, otherIsbnsListed, googleIsbns, samePerson, describesVolumes, isEditionNotPublisher, authorsInStatement } from './lookup.js';
 import { normalizeForSearch } from './search.js';
 import { oneLetterApart } from './people.js';
 
@@ -55,10 +55,14 @@ export function sizesFromDimensions(height, width, thickness, unit) {
 
 // Front and back matter, and the volumes or parts of one book ("V. 1. Part I",
 // "Part 1: Working with Biblical Hebrew Prose", "Books 1-12"), are not works.
-const NOT_A_WORK = /^(preface|foreword|prologue|introduction|acknowledg|contents|index|bibliograph|notes|abbreviations|appendix|glossary|list of|further reading|chronology)|^(v|vols?|volumes?|pts?|parts?|bks?|books?|bd|band|teil)\.?\s*[\divxlc]+\b/i;
+// "Notes from the Underground" and "Introduction to the Devout Life" are works; "Introduction to the
+// second edition", "Notes on the text" and "Notes on contributors" are not.
+const ABOUT_THE_BOOK = '(?:the|this)\\s+(?:(?:first|second|third|new|present|\\w+ian|english)\\s+)*(?:text|edition|translation|volume|reader|chapters?)|contributors|sources|pages|part\\b';
+const FRONT_MATTER = new RegExp(`^(?:preface|foreword|prologue|introduction|acknowledg|contents|index|bibliograph|notes|abbreviations|appendix|glossary|list of|further reading|chronology)(?!s?\\s+(?:from|on|to)\\s+(?!${ABOUT_THE_BOOK}))`, 'i');
+const PART_OF_ONE_BOOK = /^(?:v|vols?|volumes?|pts?|parts?|bks?|books?|bd|band|teil)\.?\s*[\divxlc]+\b/i;
 
 /** Whether a title in a contents list can be a work of an anthology. */
-export const isWorkTitle = title => !NOT_A_WORK.test(tidy(title));
+export const isWorkTitle = title => !FRONT_MATTER.test(tidy(title)) && !PART_OF_ONE_BOOK.test(tidy(title));
 
 // The top level of Open Library's table of contents, as works an anthology may hold.
 function contentsFromToc(toc) {
@@ -66,7 +70,8 @@ function contentsFromToc(toc) {
   const top = Math.min(...entries.map(entry => entry.level || 0));
   return entries.filter(entry => (entry.level || 0) === top && isWorkTitle(entry.title))
     .map(entry => {
-      const title = tidy(entry.title).replace(/ : /g, ': ');
+      // Without the list's own number ("1. Oedipus the King") and the full stop that closes the list.
+      const title = tidy(entry.title).replace(/ : /g, ': ').replace(/^\d{1,2}\.\s+(?=\p{Lu})/u, '').replace(/(\p{Ll}{2})\.$/u, '$1');
       return { title: titleCase(title === title.toUpperCase() ? title.toLowerCase() : title), author: tidy(entry.authors && entry.authors[0] && entry.authors[0].name) };
     });
 }
@@ -74,10 +79,28 @@ function contentsFromToc(toc) {
 // "Chemnitz's works -- v. 7, 8" and "Loeb classical library ; 36" give the series and its number.
 // Open Library sometimes splits them: ["Everyman's library ;", "259"].
 function seriesParts(list) {
-  const text = /^[\d\s,.–-]+$/.test(list[1] || '') ? `${list[0]} ${list[1]}` : list[0];
-  const [name, number = ''] = tidy(text).split(/\s+--\s+|\s*;\s*/);
-  return { series: titleCase(name.replace(/[.,]$/, '')), seriesNumber: number.replace(/^(?:v|vol|no)\.?\s*/i, '').replace(/\.$/, '') };
+  // Of several, a facing-page series is the one that says what the book is (the languages it prints).
+  const known = list.find(item => isFacingPageSeries(tidy(item)));
+  const text = known && known !== list[0] ? known : /^[\d\s,.–-]+$/.test(list[1] || '') ? `${list[0]} ${list[1]}` : list[0];
+  const [name, number = ''] = tidy(text).replace(/[[\]]/g, '').split(/\s+--\s+|\s*;\s*|,?\s*#\s*(?=\d)/);
+  return { series: titleCase(name.replace(/\s*\([^()]*\)$/, '').replace(/[.,]$/, '')), seriesNumber: number.replace(/^(?:v|vol|no)\.?\s*/i, '').replace(/\.$/, '') };
 }
+
+// Open Library's publishers, each once, without what a bookseller put in their place: an edition statement or a series.
+function publishersOf(names) {
+  const publishers = new Map();
+  for (const name of names.map(tidy)) {
+    const key = normalizeForSearch(name).replace(/ /g, '');
+    if (name && !isEditionNotPublisher(name) && !isFacingPageSeries(name) && !publishers.has(key)) publishers.set(key, name);
+  }
+  return [...publishers.values()];
+}
+
+// Open Library's places. "S.l." is a cataloguer's "no place" (sine loco).
+const placesOf = places => places.map(place => tidy(place).replace(/[\s:;,]+$/, '')).filter(place => place && !/^\[?s\.\s?l\.?\]?$/i.test(place));
+
+/** The languages of a record's codes ("eng", "grc"), each once; a code that names none ("mul", "und") is left out. */
+export const languagesOf = codes => [...new Set(codes.map(code => LANGUAGE_NAMES[code]).filter(Boolean))];
 
 // "John Bayley (Introduction)" names a role; "Chadwick, Henry, 1920-" does not.
 function contributorsFromContributions(list) {
@@ -101,8 +124,8 @@ const ordinal = number => `${number}${/1[123]$/.test(number) ? 'th' : ['th', 'st
  * @returns {string}
  */
 export function editionFromSeller(text) {
-  const plain = tidy(String(text || '').replace(/[[\]]/g, '').replace(FORMAT_CODES, '')).replace(/\.\.$/, '.');
-  const numbered = plain.match(/^(\d+)(?:st|nd|rd|th)?\.?\s+edition$/i);
+  const plain = tidy(String(text || '').replace(/[[\]]/g, '').replace(FORMAT_CODES, '').replace(/\s*\(\d{1,3}\)\s*$/, '')).replace(/\.\.$/, '.');
+  const numbered = plain.match(/^(\d+)(?:st|nd|rd|th)?\.?\s+(?:sub\s+)?edition$/i);
   if (numbered) return `${ordinal(numbered[1])} ed.`;
   return /^edition$/i.test(plain) ? '' : plain.replace(/\bEd\.? edition$/i, 'ed.');
 }
@@ -122,8 +145,11 @@ export function fromOpenLibraryEdition(edition, isbn) {
   found.contributors = contributorsFrom(edition.by_statement);
   if (!found.contributors.length) found.contributors = contributorsFromContributions(edition.contributions);
   // Every publisher and place, joined as the edition's fields keep several ("Harvard University Press; W. Heinemann").
-  found.publisher = (edition.publishers || []).map(tidy).filter(name => name && !isEditionNotPublisher(name)).join('; ');
-  found.place = (edition.publish_places || []).map(place => tidy(place).replace(/[\s:;,]+$/, '')).filter(Boolean).join('; ');
+  found.publisher = publishersOf(edition.publishers || []).join('; ');
+  found.place = placesOf(edition.publish_places || []).join('; ');
+  found.describesSet = describesVolumes(edition.pagination);
+  found.languages = languagesOf((edition.languages || []).map(language => String((language && language.key) || '').split('/').pop()));
+  found.statementAuthors = authorsInStatement(edition.by_statement);
   found.year = yearOf(edition.publish_date);
   found.pages = cleanPages(edition.pagination) || (edition.number_of_pages && !describesVolumes(edition.pagination) ? String(edition.number_of_pages) : '');
   found.isbn = isbn;
@@ -252,7 +278,7 @@ const isSetNumbers = number => String(number || '').split(/[,;]/).filter(part =>
 // numbers its Greek and Latin volumes in one sequence.
 function seriesByName(series) {
   const stem = seriesStem(series);
-  return (stem && FACING_PAGE_SERIES.find(known => seriesStem(known) === stem)) || series;
+  return (stem && FACING_PAGE_SERIES.find(known => seriesStem(known) === stem || ` ${normalizeForSearch(series)} `.includes(` ${normalizeForSearch(known)} `))) || series;
 }
 
 // One source's answer with what records get wrong set right before merging:
@@ -266,11 +292,21 @@ function corrected(found) {
     if (!fixed.series) fixed.series = series.series;
     if (!fixed.seriesNumber) fixed.seriesNumber = series.seriesNumber;
   }
+  for (const field of ['subtitle', 'title']) {
+    const match = String(fixed[field]).match(SERIES_IN_BRACKETS);
+    if (!match || (field === 'title' && match.index === 0)) continue; // a title is never left empty
+    fixed[field] = fixed[field].slice(0, match.index).trim();
+    if (!fixed.series) fixed.series = match[1].trim();
+    if (!fixed.seriesNumber && match[2]) fixed.seriesNumber = match[2];
+  }
   if (isYearTooEarly(found)) fixed.year = '';
   if (isSetNumbers(fixed.seriesNumber)) fixed.seriesNumber = '';
   if (fixed.series) fixed.series = seriesByName(fixed.series);
   return fixed;
 }
+
+// A bookseller's way of naming the series: "Uncle Tom's Cabin (Everyman's Library Classics)", "Bacchanals… (Loeb Classical Library #11)".
+const SERIES_IN_BRACKETS = /\s*\(([^()#]*\b(?:classics|library|series|bibliotheca)\b[^()#]*?)(?:,?\s*#\s*0*(\d+))?\)$/i;
 
 // A page count alone ("311"), as opposed to pages as printed ("xxviii, 311").
 const isBareCount = pages => /^\d+$/.test(pages);
@@ -303,7 +339,10 @@ function isSpellingOf(a, b) {
  * @returns {import('./lookup.js').Found|null}
  */
 export function mergeFound(answers) {
-  const present = answers.filter(Boolean).map(corrected);
+  const read = answers.filter(Boolean).map(corrected);
+  // Open Library's one record for a whole set ("v. <1-3>") comes after a library's record of the volume itself.
+  const ownVolume = read.some(found => LIBRARY_SOURCES.includes(found.source) && found.title && !found.set && found.pages);
+  const present = ownVolume ? [...read.filter(found => !found.describesSet), ...read.filter(found => found.describesSet)] : read;
   if (!present.length) return null;
   const merged = present.reduce(combineFound);
   const printed = present.map(found => found.pages).find(pages => pages && !isBareCount(pages));
@@ -311,6 +350,9 @@ export function mergeFound(answers) {
   // A title misspelt in a bookseller's or reader's record ("Aenid") gives way to a library record's ("The Aeneid").
   const library = present.find(found => LIBRARY_SOURCES.includes(found.source) && found.title !== result.title && isSpellingOf(found.title, result.title));
   if (library) result.title = library.title;
+  // The publisher from one record and the places from another ("Everyman's Library", "New York; New York"): no more places than publishers.
+  const publisherFrom = present.find(found => found.publisher);
+  if (publisherFrom && !publisherFrom.place && result.place) result.place = result.place.split('; ').slice(0, result.publisher.split('; ').length).join('; ');
   // Every source's other ISBNs together, each once, since each record lists its own few.
   result.otherIsbns = otherIsbnsListed(present.flatMap(found => found.otherIsbns || []), result.isbn);
   // Only a set's record knew the book: it is called by the set and its volume.
@@ -347,11 +389,17 @@ export function withLibraryContents(merged, answers) {
 export function withLibraryAuthors(found, answers) {
   if (!found || !found.authors.length) return found;
   const has = (names, name) => names.some(other => samePerson(other, name));
+  const added = names => {
+    const others = names.filter(name => !has(found.authors, name) && !has(found.contributors.map(person => person.name), name));
+    return others.length ? { ...found, authors: [...found.authors, ...others] } : found;
+  };
   const library = answers.find(answer => answer && ['libraryofcongress', 'hathitrust'].includes(answer.source)
     && answer.authors.length > found.authors.length && found.authors.every(name => has(answer.authors, name)));
-  if (!library) return found;
-  const others = library.authors.filter(name => !has(found.authors, name) && !has(found.contributors.map(person => person.name), name));
-  return others.length ? { ...found, authors: [...found.authors, ...others] } : found;
+  if (library) return added(library.authors);
+  // A catalogue's author field holds one name; the title page's words, as the record copies them, hold the rest
+  // ("by Floyd L. Moreland and Rita M. Fleischer"). They count only when they name every author found.
+  const statement = answers.find(answer => answer && found.authors.every(name => has(answer.statementAuthors || [], name)));
+  return statement ? added(statement.statementAuthors) : found;
 }
 
 // Booksellers' subject headings ("Fiction / Classics") start with a broad

@@ -9,17 +9,23 @@
 // so it is marked and never offered for one tap.
 
 import { normalizeForSearch } from './search.js';
+import { sentenceToTitleCase } from './lookup.js';
 
 
 // A title as Wikidata's label may give it: as it stands, without a leading
 // article, and with or without "On" before "the" (Luther's "On the Bondage of the
-// Will" is often printed "The Bondage of the Will").
+// Will" is often printed "The Bondage of the Will"). Labels are matched letter for
+// letter, so "The brothers Karamazov" and "War And Peace" are asked in usual capitals too.
 function labelsFor(title) {
-  const clean = String(title || '').trim();
+  const typed = String(title || '').trim().normalize('NFC');
+  return [...new Set([typed, sentenceToTitleCase(typed)].flatMap(formsOf))].filter(Boolean);
+}
+
+function formsOf(clean) {
   const bare = clean.replace(/^(the|a|an)\s+/i, '');
   const withOn = /^the\s/i.test(clean) ? `On t${clean.slice(1)}` : '';
   const withoutOn = /^on\s+the\s/i.test(clean) ? clean.replace(/^on\s+t/i, 'T') : '';
-  return [...new Set([clean, bare, bare.charAt(0).toUpperCase() + bare.slice(1), withOn, withoutOn])].filter(Boolean);
+  return [clean, bare, bare.charAt(0).toUpperCase() + bare.slice(1), withOn, withoutOn];
 }
 
 // Wikidata is moving names that are alike in many languages from their English label to one for
@@ -44,14 +50,16 @@ const literals = text => {
  */
 export function worksQuery(titles, author, prefixes = '', authorIds = []) {
   const names = Array.isArray(author) ? author : [author];
-  const surnames = [...new Set(names.map(name => normalizeForSearch(name || '').split(' ').pop()).filter(Boolean))];
+  // With its accents and without: Wikidata writes "Emily Brontë", and is searched letter for letter.
+  const withAccents = name => String(name || '').normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).pop();
+  const surnames = [...new Set(names.flatMap(name => [normalizeForSearch(name || '').split(' ').pop(), withAccents(name)]).filter(Boolean))];
   const ids = [...new Set(authorIds)].filter(id => /^Q\d+$/.test(id));
   const labels = [...new Set(titles.flatMap(labelsFor))];
   if (!(surnames.length || ids.length) || !labels.length) return '';
   const byName = [...surnames.map(surname => `CONTAINS(LCASE(?authorName), ${JSON.stringify(surname)})`), ...ids.map(id => `?author = wd:${id}`)].join(' || ');
   // ?named tells a work's own title from another it goes by, which counts for less (theWorkMeant).
   // An author's English name comes before the one for every language, which for Plato is in Greek.
-  // ?kind tells a first publication (P577) from when the work was written (P571), which the working-date rule treats apart.
+  // ?kind tells a first publication (P577), or a play's first performance (P1191), from when the work was written (P571), which the working-date rule treats apart.
   return `${prefixes}
 SELECT ?title ?work ?authorName ?named ?kind ?time ?precision ?original ?languageCode ?anyTitle ?other ?died WHERE {
   VALUES ?title { ${labels.map(literals).join(' ')} }
@@ -63,7 +71,7 @@ SELECT ?title ?work ?authorName ?named ?kind ?time ?precision ?original ?languag
   FILTER(${byName})
   FILTER NOT EXISTS { ?work wdt:P629 ?editionOf }
   OPTIONAL {
-    VALUES (?kind ?valueOf) { (p:P571 psv:P571) (p:P577 psv:P577) }
+    VALUES (?kind ?valueOf) { (p:P571 psv:P571) (p:P577 psv:P577) (p:P1191 psv:P1191) }
     ?work ?kind ?statement . ?statement ?valueOf ?value . ?value wikibase:timeValue ?time ; wikibase:timePrecision ?precision .
   }
   # Only the titles in the work's own language (P407), since one in every language it was
@@ -79,16 +87,18 @@ SELECT ?title ?work ?authorName ?named ?kind ?time ?precision ?original ?languag
 }`;
 }
 
-// The year of a Wikidata time: "-0360-01-01T00:00:00Z" is -360 (360 BC).
-function yearOf(time) {
+// The year of a Wikidata time, BC years negative. The query service counts a year 0 for a date exact to the
+// year: 44 BC comes as -0043 and 1 BC as 0000. A decade or a century comes as stored: "-0360-…" is the 360s BC.
+function yearOf(time, precision = 9) {
   const [, sign, digits] = String(time).match(/^([+-]?)(\d+)-/) || ['', '', '0'];
-  return (sign === '-' ? -1 : 1) * Number(digits);
+  const year = (sign === '-' ? -1 : 1) * Number(digits);
+  return precision >= 9 && year <= 0 ? year - 1 : year;
 }
 
 // The first year a date can mean. Wikidata gives a century or a decade as one year in it ("20th
 // century" as 2000), which must not make a work of the author's lifetime look posthumous.
 function firstYearOf({ time, precision }) {
-  const year = yearOf(time);
+  const year = yearOf(time, precision);
   const span = precision === 7 ? 100 : precision === 8 ? 10 : 1;
   if (span === 1) return year;
   // Centuries run from 1901 to 2000 and from 400 to 301 BC; decades from 1840 to 1849 and from 369 to 360 BC.
@@ -102,15 +112,16 @@ const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st',
  * A Wikidata date as a person would type it, so the date parser reads it:
  * a year ("1845", "369 BC"), a decade as "c." ("c. 360 BC"), a century
  * ("4th c. BC"). Years before Christ are written without a minus.
- * @param {string} time "-0360-01-01T00:00:00Z"
+ * @param {string} time "-0360-01-01T00:00:00Z" (yearOf says how BC years come)
  * @param {number} precision Wikidata's: 7 century, 8 decade, 9 year, 10 month, 11 day
  * @returns {string} '' when the precision is coarser than a century
  */
 export function wikidataDateText(time, precision) {
   const match = String(time).match(/^([+-]?)0*(\d+)-/);
   if (!match || precision < 7) return '';
-  const year = Number(match[2]);
-  const bc = match[1] === '-' ? ' BC' : '';
+  const signed = yearOf(time, precision);
+  const year = Math.abs(signed);
+  const bc = signed < 0 ? ' BC' : '';
   if (precision === 7) return `${ordinal(Math.ceil(year / 100))} c.${bc}`;
   if (precision === 8) return `c. ${year}${bc}`;
   return `${year}${bc}`;
@@ -173,7 +184,7 @@ function clearlyTheWork(dated) {
  * before the kinds were told apart had it.
  */
 function workingDate(work) {
-  const dates = work.dates.map(date => ({ ...date, year: yearOf(date.time) }));
+  const dates = work.dates.map(date => ({ ...date, year: yearOf(date.time, date.precision) }));
   const earliest = list => [...list].sort((a, b) => a.year - b.year)[0];
   const inLifetime = date => work.died === null || firstYearOf(date) <= work.died;
   return earliest(dates.filter(date => date.kind === 'published' && inLifetime(date)))
@@ -234,7 +245,7 @@ export function worksFromWikidata(answer, titles) {
     if (!row.named || row.named.value.endsWith('#label')) work.titled = true;
     if (row.authorName) work.authors.add(row.authorName.value);
     if (row.time) {
-      const kind = !row.kind ? '' : row.kind.value.endsWith('P577') ? 'published' : 'written';
+      const kind = !row.kind ? '' : /P(?:577|1191)$/.test(row.kind.value) ? 'published' : 'written';
       work.dates.push({ time: row.time.value, precision: Number(row.precision.value), kind });
     }
     for (const title of [row.original, row.anyTitle].filter(Boolean)) work.titles.set(title.value, String(title['xml:lang'] || '').toLowerCase());

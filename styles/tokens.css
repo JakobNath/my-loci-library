@@ -39,6 +39,7 @@
 
   /* Layout (large covers, menu at the side on wide screens) */
   --tile-min: 150px; --tile-min-wide: 200px; --page-max: 1160px; --side-w: 210px;
+  --bar-h: 62px; /* the top bar and a little room: what is scrolled to stops below it */
   --gone-opacity: 0.45;
 
   /* Light colors */

@@ -65,4 +65,36 @@ export const tests = [
       equal(fromLibraryOfCongress(answer([plato, dialogues, record('eng', [title('Republic /')])]), ISBN), null, 'three titles: different books');
     },
   },
+  {
+    name: 'accents written as codes are read, and joined to their letter',
+    fn() {
+      equal(authorOf([['a', 'Zoe&#x308;,'], ['c', 'of Rome.']]), 'Zoë of Rome');
+      const found = fromLibraryOfCongress(answer([record('eng', [field('240', '1', '0', [['a', 'Brat&#x2B9;i&#xFE20;a&#xFE21; Karamazovy.']]), title('The brothers Karamazov.')])]), ISBN);
+      equal(found.originalTitle, 'Bratʹi︠a︡ Karamazovy');
+    },
+  },
+  {
+    name: 'a filing title that is the title without its article is no original title',
+    fn() {
+      const found = fromLibraryOfCongress(answer([record('eng', [field('240', '1', '0', [['a', 'Rough Riders.']]), title('The Rough Riders.')])]), ISBN);
+      equal(found.originalTitle, '');
+    },
+  },
+  {
+    name: 'the languages printed in a book are read from its record, also when run together',
+    fn() {
+      const languages = (own, ...fields) => fromLibraryOfCongress(answer([record(own, [...fields, title('Confessions.')])]), ISBN).languages;
+      same(languages('fre'), ['French']);
+      same(languages('eng', field('041', '1', ' ', [['a', 'grceng'], ['h', 'grc']])), ['Greek', 'English']);
+      same(languages('mul'), [], 'a code that names no language');
+    },
+  },
+  {
+    name: 'a contents note gives each title without its full stop, and an author without the translator',
+    fn() {
+      const contents = note => fromLibraryOfCongress(answer([record('eng', [title('Plays.'), field('505', '0', ' ', [['a', note]])])]), ISBN).contents.map(work => [work.author, work.title]);
+      same(contents('Hippolytus--Medea--Ion.'), [['', 'Hippolytus'], ['', 'Medea'], ['', 'Ion']]);
+      same(contents('Medea / Euripides ; translated by Rex Warner -- Antigone / translated by David Grene.'), [['Euripides', 'Medea'], ['', 'Antigone']]);
+    },
+  },
 ];

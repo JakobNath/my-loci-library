@@ -83,7 +83,7 @@ export function render(container, state, actions) {
   const viewsHtml = savedViews.map((item, i) => `<button class="chip${sameView(item, view) ? ' is-on' : ''}" data-action="useView" data-value="${i}">${escapeHtml(item.name)}</button>`).join('');
   const sortHtml = Object.entries(SORTS).map(([key, sort]) => `<option value="${key}"${key === view.sort ? ' selected' : ''}>${escapeHtml(sort.label)}</option>`).join('');
   const viewHtml = ['grid', 'list'].map(kind => `<button data-action="view" data-value="${kind}" class="${device.view === kind ? 'is-on' : ''}" aria-pressed="${device.view === kind}" aria-label="${kind === 'grid' ? 'Covers' : 'List'}">${iconHtml(kind)}</button>`).join('');
-  const countHtml = escapeHtml(`${physicalCount} books on the shelves${library.entries.length ? '' : ' · nothing added yet'}${filters ? ` · ${entries.length} shown` : ''}`);
+  const countHtml = escapeHtml(`${physicalCount} ${physicalCount === 1 ? 'book' : 'books'} on the shelves${library.entries.length ? '' : ' · nothing added yet'}${filters ? ` · ${entries.length} shown` : ''}`);
   const filterCountHtml = filters ? `<span class="count-badge" aria-label="${escapeHtml(`${filters} on`)}">${escapeHtml(String(filters))}</span>` : '';
   const savedViewsHtml = viewsHtml ? `<div class="chips saved-views" aria-label="Saved views">${viewsHtml}</div>` : '';
   const panelHtml = device.filtersOpen ? filtersHtml(library.entries, view, savedViews) : '';

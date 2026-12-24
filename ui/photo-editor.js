@@ -240,10 +240,11 @@ export async function editPhoto(file, kind, { heightHint = '' } = {}) {
         } catch (error) {
           // Most often the phone ran short of memory for a large photo: say so and let the person try again.
           event.target.disabled = false;
-          event.target.textContent = `Could not save (${error.message}). Try again`;
+          event.target.textContent = 'Try again';
+          overlay.querySelector('.editor-hint').textContent = `The photo could not be saved (${error.message}). Close other apps, then try again.`;
         }
       }
     });
-    requestAnimationFrame(() => setPicture(picture));
+    setPicture(picture); // at once: "Use photo" tapped before the first outline was placed had nothing to straighten
   });
 }

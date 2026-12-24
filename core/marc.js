@@ -5,14 +5,15 @@
 // Bibliographic Data" (https://www.loc.gov/marc/bibliographic/).
 
 import { isbn13 } from './entry.js';
-import { emptyFound, contributorsFrom, cleanPages, sentenceToTitleCase, tidy, yearOf } from './lookup.js';
-import { LANGUAGE_NAMES, isWorkTitle } from './book-data.js';
+import { emptyFound, contributorsFrom, authorsInStatement, cleanPages, sentenceToTitleCase, tidy, yearOf } from './lookup.js';
+import { LANGUAGE_NAMES, languagesOf, isWorkTitle, isFacingPageSeries } from './book-data.js';
 
 // Uniform titles that name a kind of collection, not an original title.
 const COLLECTIVE_TITLES = new Set(['works', 'selections', 'selected works', 'novels', 'poems', 'plays', 'short stories', 'correspondence', 'letters', 'sermons']);
 
+// A letter and its accent often come as two characters ("o&#x308;"); tidy joins them.
 const decode = text => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-  .replace(/&#(\d+);/g, (whole, code) => String.fromCodePoint(Number(code))).replace(/&amp;/g, '&');
+  .replace(/&#x([0-9a-f]+);/gi, (whole, code) => String.fromCodePoint(parseInt(code, 16))).replace(/&#(\d+);/g, (whole, code) => String.fromCodePoint(Number(code))).replace(/&amp;/g, '&');
 
 /**
  * The records in a catalog answer, each a list of fields:
@@ -43,10 +44,11 @@ const allSubfields = (field, code) => (field ? field.subfields.filter(([name]) =
 const plain = text => tidy(text).replace(/[[\]]/g, '').replace(/\s*[/:;,=]$/, '').trim().replace(/\.\.$/, '.');
 
 // As plain, and without the full stop that closes a title, name or heading,
-// unless it ends an initial or a short abbreviation ("C. S.", "ed.").
+// unless it ends an initial or a usual abbreviation ("C. S.", "ed."). "Ion." is the play.
+const ENDS_SHORTENED = /(?:(?<!\p{L})\p{L}|(?<!\p{L})(?:ed|rev|vol|no|pt|bk|jr|sr|st|co|inc|ltd|etc|al))\.$/iu;
 function withoutStop(text) {
   const clean = plain(text);
-  return /\.$/.test(clean) && !/(\b[A-Za-z]{1,3}|\.\w)\.$/.test(clean) ? clean.slice(0, -1) : clean;
+  return /\.$/.test(clean) && !ENDS_SHORTENED.test(clean) ? clean.slice(0, -1) : clean;
 }
 
 // Words in a heading's $c that are a rank or a title, never part of the name.
@@ -135,6 +137,10 @@ const withoutSeparator = text => text.replace(/\s*-{2,}\s*$/, '');
 // A part number the fuller form puts before a part's heading: "Part I.", "Pt. 2", "Book III".
 const PART_MARKER = /^\s*(?:part|pt|book|bk|section)\.?\s+[\divxlc]+\.?\s*$/i;
 
+// Who wrote a work, from the words after its title: "Sophocles ; translated by David Grene"
+// is Sophocles; "translated by E.V. Rieu" names no author.
+const authorIn = by => by.split(/\s*;\s*|,?\s+(?=(?:translated|edited)\b)/i)[0].replace(/^by\s+/i, '').replace(/^(?:translated|edited|selected)\b.*$/i, '');
+
 // The contents note (505): "First Clement -- Second Clement -- ..." or, in its
 // fuller form, titles ($t) with their authors ($r). In the fuller form a title
 // right after a part number ($g "Part I.") is that part's heading ("The early
@@ -152,8 +158,9 @@ function contentsOf(record, caseTitle) {
         contents.push({ title: caseTitle(withoutStop(withoutSeparator(text))), author: next && next[0] === 'r' ? withoutStop(withoutSeparator(next[1])) : '' });
       });
     } else {
-      for (const part of subfield(field, 'a').split(/\s+-{2,}\s+/)) {
-        const [title, author = ''] = part.split(' / ');
+      for (const part of subfield(field, 'a').split(/\s*-{2,}\s*/)) {
+        const [title, by = ''] = part.split(' / ');
+        const author = authorIn(by);
         if (withoutStop(title)) contents.push({ title: caseTitle(withoutStop(title)), author: withoutStop(author) });
       }
     }
@@ -351,7 +358,8 @@ function fromMarc(xml, isbn, source) {
   Object.assign(found, imprintOf(imprint));
   found.year = yearOf(subfield(imprint, 'c'));
   found.editionStatement = plain(subfield(field('250'), 'a'));
-  const seriesField = field('490') || field('440') || field('830');
+  // Of several series, a facing-page one is taken: it says which languages the book prints.
+  const seriesField = [...fieldsOf(record, '490'), ...fieldsOf(record, '440')].find(item => isFacingPageSeries(subfield(item, 'a'))) || field('490') || field('440') || field('830');
   found.series = caseTitle(withoutStop(subfield(seriesField, 'a')));
   found.seriesNumber = plain(subfield(seriesField, 'v')).replace(/^(?:v|vol|no|nr|bd|t)\.?\s*/i, '');
   const description = field('300');
@@ -360,10 +368,16 @@ function fromMarc(xml, isbn, source) {
   found.height = heightInMm(subfield(description, 'c'));
   const uniform = withoutStop(subfield(field('240'), 'a'));
   const isCollective = COLLECTIVE_TITLES.has(uniform.toLowerCase());
-  found.originalTitle = uniform && !isCollective && uniform.toLowerCase() !== found.title.toLowerCase() ? uniform : '';
+  // "Rough Riders" on The Rough Riders is only the filing title, not another one.
+  const bare = title => title.toLowerCase().replace(/^(?:the|a|an) /, '');
+  found.originalTitle = uniform && !isCollective && bare(uniform) !== bare(found.title) ? uniform : '';
   const languages = field('041');
+  // The languages printed in the book: each a code of three letters, in old records run together ("grceng"); else the record's one language (008).
+  const printed = languages ? allSubfields(languages, 'a').join('').match(/[a-z]{3}/g) || [] : [];
+  found.languages = languagesOf(printed.length ? printed : [((record.find(item => item.tag === '008') || {}).text || '').slice(35, 38)]);
+  found.statementAuthors = authorsInStatement(subfield(titleField, 'c'));
   const original = languages && languages.ind1 === '1' ? subfield(languages, 'h') : '';
-  found.originalLanguage = original ? LANGUAGE_NAMES[original] || original : '';
+  found.originalLanguage = /^[a-z]{3}$/.test(original) ? LANGUAGE_NAMES[original] || original : ''; // "latfre" is two languages: neither is the work's
   found.contents = isSet ? volumeContents(record, chosen.volume, caseTitle) : contentsOf(record, caseTitle);
   if (!isSet && !found.contents.length) found.contents = contentsInTitle(found.title);
   // A work listed without its author is by the book's author, when it has one (Plato's dialogues).

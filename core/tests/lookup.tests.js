@@ -1,9 +1,9 @@
 // Reading lookup answers (recorded from Open Library on 9 November 2026, and
 // in Google Books' documented format), and the matching suggestions.
 
-import { fromOpenLibrary, fromGoogleBooks, combineFound, candidatesFromSearch, searchQueries, workFromOpenLibrary, suggestOriginalDates, yearFromText, titleCase } from '../lookup.js';
+import { fromOpenLibrary, fromGoogleBooks, combineFound, candidatesFromSearch, searchQueries, workFromOpenLibrary, suggestOriginalDates, yearFromText, titleCase, contributorsFrom, authorsInStatement } from '../lookup.js';
 import { emptyFound } from '../lookup.js';
-import { tidyPeople, contributorsFromSteps, editionLanguages, laterPrintingNote } from '../people.js';
+import { authorName, tidyPeople, contributorsFromSteps, editionLanguages, laterPrintingNote } from '../people.js';
 import { typedNames } from '../contents.js';
 import { editionsWithIsbn, suggestWorks } from '../matching.js';
 import { buildLibrary } from '../library.js';
@@ -296,6 +296,61 @@ export const tests = [
       equal(laterPrintingNote('5th c.', ['Athanasius'], deaths), '', 'nothing was printed then');
       same([laterPrintingNote('', ['Jane Austen'], deaths), laterPrintingNote('soon', ['Jane Austen'], deaths), laterPrintingNote('1925', [], deaths), laterPrintingNote('1925', ['Jane Austen'], [])], ['', '', '', '']);
       equal(laterPrintingNote('1489', ['Plato'], [{ name: 'Plato', died: -347 }]), 'Plato died in 347 BC, so 1489 is a later printing. When was it written?');
+    },
+  },
+  {
+    name: 'an old edition found by its title is never given another edition\'s ISBN',
+    fn() {
+      const doc = { key: '/works/OL1W', title: 'Dead Souls', author_name: ['Nikolai Gogol'], isbn: ['9780140448078'] };
+      const shown = edition => candidatesFromSearch([{ docs: [{ ...doc, editions: { docs: edition ? [edition] : [] } }] }])[0].isbn;
+      equal(shown({ title: 'Dead souls', publisher: ['A.A. Knopf'], publish_date: ['1923'] }), '', 'Knopf, 1923');
+      equal(shown({ title: 'Dead Souls', isbn: ['9780300060997'] }), '9780300060997');
+      equal(shown(null), '9780140448078', 'no edition shown: any of the work\'s will do');
+    },
+  },
+  {
+    name: 'a "by" line gives each person a whole name, once, and no other words',
+    fn() {
+      const read = line => contributorsFrom(line).map(person => `${person.role} ${person.name}`);
+      same(read('Leo Tolstoy ; translated by Louise and Aylmer Maude.'), ['translator Louise Maude', 'translator Aylmer Maude']);
+      same(read('translated by Rex Warner with an introduction by Vernon J. Bourke'), ['translator Rex Warner']);
+      same(read('translated by A.M.C. Casiday, with an introduction and notes'), ['translator A.M.C. Casiday']);
+      same(read('edited by Henry Louis Gates, Jr.'), ['editor Henry Louis Gates Jr.']);
+      same(read('edited by Alexander Roberts, D.D., and James Donaldson, LL.D.'), ['editor Alexander Roberts', 'editor James Donaldson']);
+      same(read('edited by David Fate Norton ; editor, David Fate Norton'), ['editor David Fate Norton']);
+      same(read('translated by Antoine de Saint-Exupéry and Ludwig van Beethoven'), ['translator Antoine de Saint-Exupéry', 'translator Ludwig van Beethoven']);
+    },
+  },
+  {
+    name: 'the authors a title page names are read when it says nothing else',
+    fn() {
+      same(authorsInStatement('by Floyd L. Moreland and Rita M. Fleischer.'), ['Floyd L. Moreland', 'Rita M. Fleischer']);
+      same(authorsInStatement('Peter C. Brown, Henry L. Roediger, Mark A. McDaniel.'), ['Peter C. Brown', 'Henry L. Roediger', 'Mark A. McDaniel']);
+      same(authorsInStatement('Plato ; translated by Benjamin Jowett'), [], 'one name alone is no full name');
+      same(authorsInStatement('Charles Dickens, with an introduction by G. K. Chesterton'), []);
+      same(authorsInStatement('edited by Robert Kolb and Timothy J. Wengert'), []);
+    },
+  },
+  {
+    name: 'a name keeps its accents and its byname: Emily Brontë, Clement of Alexandria',
+    fn() {
+      const bronte = tidyPeople({ ...emptyFound(''), authors: ['Emily Bronte\u0308'] }, { search: { docs: [{ author_name: ['Emily Brontë'], author_alternative_name: ['Bront', 'E. Bront'] }] } });
+      same(bronte.authors, ['Emily Brontë'], 'though its accent came as a letter of its own');
+      equal(authorName('Clement, of Alexandria'), 'Clement of Alexandria');
+      equal(authorName('Athanasius Saint, Patriarch of Alexandria'), 'Athanasius');
+      equal(authorName('Austen, Jane'), 'Jane Austen');
+      equal(authorName('Martin Buber (1878–1965)'), 'Martin Buber');
+      same(tidyPeople({ ...emptyFound(''), authors: ['Various'] }).authors, [], '"Various" is no one');
+    },
+  },
+  {
+    name: 'an Anchor Bible volume keeps its author, whom its title page names only as translator',
+    fn() {
+      const found = { ...emptyFound(''), authors: ['Raymond E. Brown'], contributors: contributorsFrom('introduction, translation, and notes by Raymond E. Brown. Chapters 1-12.') };
+      const brown = tidyPeople(found, { search: { docs: [{ author_name: ['Raymond Edward Brown'] }] } });
+      same([brown.authors, brown.contributors], [['Raymond E. Brown'], []]);
+      const homer = { ...emptyFound(''), authors: ['Emily Wilson'], contributors: [{ name: 'Emily Wilson', role: 'translator' }] };
+      same(tidyPeople(homer, { search: { docs: [{ author_name: ['Homer'] }] } }).authors, [], 'not the translator of another\'s work');
     },
   },
 ];

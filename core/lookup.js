@@ -21,7 +21,9 @@ import { isbn13, hasValidCheckDigit } from './entry.js';
  *   editionStatement: string, series: string, seriesNumber: string, height: number|null, thickness: number|null,
  *   binding: string, originalTitle: string, originalLanguage: string, contents: { title: string, author: string }[],
  *   subjects: string[], identifiers: { lccn: string, oclc: string, lcc: string, ddc: string, openLibrary: string, hathiTrust: string },
- *   cover: { url: string, source: string, waiting: boolean } | null, set: string, volume: string, source: string }} Found
+ *   cover: { url: string, source: string, waiting: boolean } | null, set: string, volume: string, source: string,
+ *   statementAuthors?: string[], describesSet?: boolean }} Found
+ *   statementAuthors: the authors its "by" line names (authorsInStatement); describesSet: Open Library's one record for a whole set
  */
 export function emptyFound(source) {
   return {
@@ -36,7 +38,7 @@ export function emptyFound(source) {
  * without the invisible direction marks a bookseller's record may carry
  * ("\u200eFingerprint! Publishing").
  */
-export const tidy = text => String(text || '').replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+export const tidy = text => String(text || '').replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g, '').replace(/\s+/g, ' ').trim().normalize('NFC');
 
 /**
  * Whether a record's "publisher" is an edition statement a bookseller put in its
@@ -44,7 +46,7 @@ export const tidy = text => String(text || '').replace(/[\u200e\u200f\u202a-\u20
  * Only "edition": "Printing" is in real publishers' names (the Government
  * Printing Office), and "Editions Gallimard" is a publisher.
  */
-export const isEditionNotPublisher = name => /\bedition\b/i.test(name);
+export const isEditionNotPublisher = name => /\bedition\b|^distributed\b/i.test(name);
 
 // The words of a name, for comparing "Luther, Martin" with "Martin Luther".
 const nameWords = name => normalizeForSearch(name).split(' ').filter(word => word.length > 1);
@@ -87,7 +89,8 @@ export function describesVolumes(text) {
 // is the translator (the introduction is part of that work); an associate or
 // series editor is not the book's editor.
 function rolesIn(words) {
-  const text = words.toLowerCase();
+  // "with a translator's introduction by" names who introduced it, which is not said to be the translator.
+  const text = words.toLowerCase().replace(/\b(?:translator|editor)'?s'?\s+(?=introduc|preface|note)/g, '');
   if (/\b(associate|assistant|general|series)\s+editor/.test(text)) return ['other'];
   const main = [['translat', 'translator'], ['edit', 'editor'], ['illustrat', 'illustrator']]
     .filter(([stem]) => text.includes(stem)).map(([, role]) => role);
@@ -100,12 +103,22 @@ function rolesIn(words) {
 // The opening words are lower case only, so "A D Melville" stays a name.
 const NOT_A_NAME = /^(?:in|with|a|an|the|by|under|assisted|together)\s|\b(?:[Cc]ollaboration|[Cc]ommittee|[Aa]dvis[eo]rs?|[Aa]ssistance|others|[Ee]ditors?|[Tt]ranslators?|staff|members)\b/;
 
+// The words after a name ("with an introduction by", "from the text of", "sic"): from the first small word that is no part of a name.
+const LOWER_CASE_REST = /(?:^|\s+)(?!(?:de|del|della|di|da|du|des|der|den|dem|la|le|les|von|van|vom|zu|zur|ter|ten|of|the|y|e|bin|ibn|ben|bar|al|el|d'|l')(?:\s|$))\p{Ll}[\p{L}.']*(?:\s.*)?$/u;
+// Degrees and orders after a name are no one's name: "Philip Schaff, D.D., LL.D."
+const DEGREE = /^(?:D\.? ?D|Ph\.? ?D|LL\.? ?D|Litt\.? ?D|Th\.? ?D|D\.? ?Phil|O\.? ?Carm|O\.? ?Cist|O\.? ?Praem|C\.? ?Ss\.? ?R)\.?$/;
+
 // "Robert Kolb and Timothy J. Wengert", "Charles Arand ... [et al.]". Full
 // stops after initials stay (F. J. Sheed).
 function namesIn(text) {
-  return text.replace(/\.\.\.|\[?et al\.?\]?/g, '').split(/\s+and\s+|\s*,\s+|\s+&\s+/)
-    .map(name => name.trim().replace(/[\s.;,]+$/, (end, at, whole) => (/[A-Z]\.$/.test(whole.trim()) ? '.' : '')))
-    .filter(name => /\p{L}{2}/u.test(name) && !NOT_A_NAME.test(name));
+  const names = text.replace(/\.\.\.|\[?et al\.?\]?/g, '')
+    .replace(/(\p{L}{3})\.\s+\p{Lu}.*$/u, '$1') // a new sentence: "Raymond E. Brown. Chapters 1-12."
+    .replace(/,\s*(Jr|Sr)\.?(?=\W|$)/g, ' $1.')
+    .split(/\s*,?\s+(?:and|&)\s+|\s*,\s+/)
+    .map(name => name.trim().replace(LOWER_CASE_REST, '').replace(/[\s.;,]+$/, (end, at, whole) => (/[A-Z]\.$|\b[JS]r\.$/.test(whole.trim()) ? '.' : '')))
+    .filter(name => /\p{L}{2}/u.test(name) && /^\p{Lu}|^(?:de|von|van|al-)/u.test(name) && !DEGREE.test(name) && !NOT_A_NAME.test(name));
+  // "Louise and Aylmer Maude": two people, one surname.
+  return names.map((name, i) => (!/\s/.test(name) && names[i + 1] && /\s/.test(names[i + 1]) && !/^(?:Sister|Brother|Father)$/.test(name) ? `${name} ${names[i + 1].split(' ').pop()}` : name));
 }
 
 /**
@@ -133,7 +146,24 @@ export function contributorsFrom(byLine) {
       for (const role of roles) people.push({ name, role });
     }
   }
-  return people;
+  return people.filter((person, i) => people.findIndex(other => other.role === person.role && other.name === person.name) === i);
+}
+
+// Words in the opening of a statement that say it names more than the authors, or something other than them.
+const NOT_AUTHORS = /\b(?:with|from|based|text|select\w*|compil\w*|revis\w*|foreword|preface|comment\w*|notes?|after|for|professor|rev|bishop|formerly|university|college)\b/i;
+
+/**
+ * The authors a statement of responsibility names: its first part, when that
+ * names no role ("by Floyd L. Moreland and Rita M. Fleischer"). Only full
+ * names are taken, and none when the part says anything else.
+ * @param {string} byLine
+ * @returns {string[]}
+ */
+export function authorsInStatement(byLine) {
+  const first = tidy(String(byLine || '').replace(/[[\]]/g, '').split(';')[0]).replace(/^by\s+/i, '');
+  if (!first || rolesIn(first).length || NOT_AUTHORS.test(first) || /\bby\b/i.test(first)) return [];
+  const names = namesIn(first);
+  return names.every(name => /\s/.test(name)) ? names : [];
 }
 
 /**
@@ -278,7 +308,7 @@ export function searchQueries(text) {
 }
 
 // A name in Latin letters, from the forms Open Library knows: "Plato" rather than "Πλάτων".
-export const latin = text => /^[\p{Script=Latin}\p{N}\s.,'’()-]+$/u.test(text);
+export const latin = text => /\p{Script=Latin}/u.test(text) && !/(?!\p{Script=Latin})\p{L}/u.test(text);
 
 /**
  * A name in Latin letters, from the other forms Open Library knows for it.
@@ -296,7 +326,10 @@ export function nameInLatin(name, others, known = []) {
   const forms = (others || []).map(other => tidy(other)).filter(Boolean);
   const knownForm = forms.find(form => known.some(knownName => knownName.toLowerCase() === form.toLowerCase()));
   if (knownForm) return known.find(knownName => knownName.toLowerCase() === knownForm.toLowerCase());
-  const plain = forms.filter(form => /^[A-Za-z][A-Za-z .'-]+$/.test(form) && form !== form.toUpperCase() && form.length > 2);
+  const allPlain = forms.filter(form => /^[A-Za-z][A-Za-z .'-]+$/.test(form) && form !== form.toUpperCase() && form.length > 2);
+  // Most forms with a forename: a surname alone ("Dostoevski") is not how the person is named.
+  const whole = allPlain.filter(form => /\s/.test(form));
+  const plain = whole.length * 2 > allPlain.length ? whole : allPlain;
   if (plain.length) {
     const lower = forms.map(form => form.toLowerCase());
     const score = form => lower.filter(other => other.includes(form.toLowerCase())).length;
@@ -334,7 +367,8 @@ export function candidatesFromSearch(answers, text = '') {
       if (seen.has(doc.key || doc.title)) continue;
       seen.add(doc.key || doc.title);
       const edition = (doc.editions && doc.editions.docs && doc.editions.docs[0]) || {};
-      const isbns = edition.isbn || doc.isbn || [];
+      // The shown edition's own ISBN only: the work's list belongs to its other editions.
+      const isbns = edition.isbn || (edition.title ? [] : doc.isbn) || [];
       candidates.push({
         title: edition.title || (doc.title + (doc.subtitle ? `: ${doc.subtitle}` : '')),
         authors: (doc.author_name || []).map(name => nameInLatin(name, doc.author_alternative_name)),

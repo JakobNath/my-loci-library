@@ -44,7 +44,7 @@ export function nudgeHtml(missing, step, fixing) {
   const names = missing.map(field => field.label).join(', ');
   // On "Is this the book?" without its boxes, the author is added under "Fix details".
   const what = step === 'book' && !fixing ? `Still empty: ${names}. Tap "Fix details" to add it, or "Don't know".`
-    : `Still empty: ${names}. Fill it in, or tap "${step === 'edition' ? "Don't know or not printed" : "Don't know"}".`;
+    : `Still empty: ${names}. Fill ${missing.length > 1 ? 'them' : 'it'} in, or tap "${step === 'edition' ? "Don't know or not printed" : "Don't know"}".`;
   const label = step === 'edition' ? "Don't know or not printed" : "Don't know";
   return `<p class="step-hint is-missing nudge">${escapeHtml(what)} <button type="button" class="chip" data-action="dont-know">${escapeHtml(label)}</button></p>`;
 }
