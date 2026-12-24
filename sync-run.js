@@ -3,7 +3,7 @@
 // thumbnails; and the checks before a device moves to another catalog. Part
 // of main.js, kept in its own file so it loads just after the first screen
 // appears, not with it, which keeps the start-up code within its budget.
-// `app` is what main.js lends it: { state, storage, render, showNote, showUnsent }.
+// `app` is what main.js lends it: { state, storage, render, showNote, showUnsent, forgetPicture }.
 
 import { connectToGitHub } from './edges/sync-github.js';
 import { buildLibrary, withSearchText } from './core/library.js';
@@ -80,7 +80,7 @@ export async function runSync(app, github, quiet) {
       if (!quiet || unreadable.join() !== unreadableNoted) app.showNote(unreadableText(unreadable));
     }
     unreadableNoted = unreadable.join();
-    keepThumbnails(github, app);
+    keepThumbnails(github, app).then(() => sharpenCovers(github, app)).catch(error => app.showNote(`Some covers could not be kept on this device (${error.message}).`));
     // The screen is drawn again only when the download changed what it shows, and
     // batch add, the entry form and Settings › Lists are never redrawn under the
     // person's hands. The rest of Settings always shows the new sync time.
@@ -148,6 +148,38 @@ async function keepThumbnails(github, { state, storage }) {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
+}
+
+const SMALL_THUMB = 400; // px; covers saved before 1.34.0 have thumbnails 200 px tall
+
+/**
+ * Physical books' covers saved with a small thumbnail get a sharp one on this
+ * device, made from the detail image. GitHub's files stay as they are, so
+ * nothing is sent. Each cover is looked at once: its ID is then kept in "sharpCovers".
+ * One that cannot be fetched now is tried again at the next sync.
+ */
+async function sharpenCovers(github, app) {
+  const { state, storage } = app;
+  const done = new Set((await storage.meta('sharpCovers')) || []);
+  const ids = state.library.entries.filter(entry => !entry.isDigital)
+    .flatMap(entry => entry.edition.images.filter(image => image.kind === 'cover' && !image.waiting && !done.has(image.id)).map(image => image.id));
+  if (!ids.length) return;
+  const { coverThumbnail, pictureHeight } = await import('./edges/photo.js');
+  let changed = false;
+  for (const id of ids) {
+    const thumb = await storage.image(`${id}/thumb`);
+    if (!thumb || !thumb.size) continue; // not on this device yet
+    if ((await pictureHeight(thumb)) < SMALL_THUMB) {
+      const detail = (await storage.image(`${id}/detail`)) || (navigator.onLine ? await github.image(`images/detail/${id}.jpg`).catch(() => null) : null);
+      if (!detail || !detail.size) continue;
+      await storage.saveImage(`${id}/thumb`, await coverThumbnail(detail));
+      app.forgetPicture(`${id}/thumb`);
+      changed = true;
+    }
+    done.add(id);
+    await storage.saveMeta('sharpCovers', [...done]);
+  }
+  if (changed && !isBeingFilledIn(state.route)) app.render();
 }
 
 /**

@@ -433,7 +433,14 @@ async function syncConnection() {
 }
 
 // What the sync code in sync-run.js may use of the app.
-const lentToSync = () => ({ state, storage, render: renderInPlace, showNote, showUnsent });
+const lentToSync = () => ({ state, storage, render: renderInPlace, showNote, showUnsent, forgetPicture });
+
+// A stored picture was replaced: the next drawing reads it again.
+function forgetPicture(key) {
+  const url = imageUrls.get(key);
+  imageUrls.delete(key);
+  if (url) setTimeout(() => URL.revokeObjectURL(url), 60000); // the screen shown may still use it
+}
 
 /**
  * Before moving to another repository: check and ask (sync-run.js), then

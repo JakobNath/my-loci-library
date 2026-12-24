@@ -10,7 +10,8 @@
 // lettering to be read on a phone; a cover's detail image is sized for a
 // phone screen at full sharpness (interface review, 2026-11-10).
 export const IMAGE_SETTINGS = {
-  thumbHeight: { cover: 200, spine: 600, contents: 200 }, // grid thumbnail and shelf spine, kept on every device
+  // Grid thumbnail and shelf spine, kept on every device. A phone shows a grid cover about 770 pixels tall; at 200 it was blurred (24 December 2026).
+  thumbHeight: { cover: 600, spine: 600, contents: 200 },
   detailHeight: { cover: 1000, spine: 1600, contents: 1600 }, // book page (a contents page: the entry form), loaded when opened
   masterLongSide: 1600, // our own photos only, never sent to phones
   workingLongSide: 3000, // a camera photo is read at most this large before straightening
@@ -184,6 +185,25 @@ export async function imageFiles(picture, { master = false, kind = 'cover' } = {
     color: mainColor(picture),
     ratio: Math.round(picture.width / picture.height * 10000) / 10000,
   };
+}
+
+/**
+ * A cover's grid thumbnail made again from its detail image, for covers saved
+ * while thumbnails were 200 px tall (sync-run.js, sharpenCovers).
+ * @param {Blob} detail
+ * @returns {Promise<Blob>}
+ */
+export async function coverThumbnail(detail) {
+  const picture = await readPicture(detail);
+  return jpeg(shrunk(picture, IMAGE_SETTINGS.thumbHeight.cover, IMAGE_SETTINGS.sharpen), IMAGE_SETTINGS.quality.thumb);
+}
+
+/** A stored picture's height in pixels. */
+export async function pictureHeight(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const { height } = bitmap;
+  bitmap.close();
+  return height;
 }
 
 /**

@@ -16,7 +16,7 @@ import { checkGoogleBooksKey } from '../edges/lookup-googlebooks.js';
 import { setupLink, readSetupLink, isCutSetupLink, CUT_LINK, guessDataRepo } from '../core/settings.js';
 import { guideHtml } from './field-help.js';
 
-export const APP_VERSION = '1.33.0';
+export const APP_VERSION = '1.34.0';
 
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 
@@ -56,9 +56,10 @@ const DEVICE_CHOICES = [
 const PROMPTS = [['datings', 'Original date'], ['binding', 'Binding']];
 const WISHLIST_SORTS = [['added', 'Newest'], ['title', 'Title'], ['author', 'Author']];
 
-function chipsHtml(attribute, key, label, options, current) {
-  const buttonsHtml = options.map(([value, text]) => `<button class="chip${current === value ? ' is-on' : ''}" ${attribute}="${key}" data-value="${value}">${escapeHtml(text)}</button>`).join('');
-  return `<div class="field">${escapeHtml(label)}<div class="chips">${buttonsHtml}</div></div>`;
+// One choice of a few, as the Library's Physical, Logos and All.
+function switchHtml(attribute, key, label, options, current) {
+  const buttonsHtml = options.map(([value, text]) => `<button class="${current === value ? 'is-on' : ''}" aria-pressed="${current === value}" ${attribute}="${key}" data-value="${value}">${escapeHtml(text)}</button>`).join('');
+  return `<div class="field">${escapeHtml(label)}<div class="segmented" role="group" aria-label="${escapeHtml(label)}">${buttonsHtml}</div></div>`;
 }
 
 function selectHtml(name, label, options, current) {
@@ -68,14 +69,14 @@ function selectHtml(name, label, options, current) {
 
 function sharedHtml(settings) {
   const promptsHtml = PROMPTS.map(([value, text]) => `<button class="chip${settings.batchAddPrompts.includes(value) ? ' is-on' : ''}" data-prompt="${value}" aria-pressed="${settings.batchAddPrompts.includes(value) ? 'true' : 'false'}">${escapeHtml(text)}</button>`).join('');
-  const lookupsHtml = chipsHtml('data-lookup', 'openLibrary', 'Look up books in Open Library', ON_OFF, settings.lookups.openLibrary)
-    + chipsHtml('data-lookup', 'hathiTrust', 'And in HathiTrust (contents of older and scholarly books)', ON_OFF, settings.lookups.hathiTrust)
-    + chipsHtml('data-lookup', 'googleBooks', 'Then in Google Books', ON_OFF, settings.lookups.googleBooks)
-    + chipsHtml('data-lookup', 'wikidata', 'Original dates and titles from Wikidata, offered to confirm', ON_OFF, settings.lookups.wikidata);
+  const lookupsHtml = switchHtml('data-lookup', 'openLibrary', 'Look up books in Open Library', ON_OFF, settings.lookups.openLibrary)
+    + switchHtml('data-lookup', 'hathiTrust', 'And in HathiTrust (contents of older and scholarly books)', ON_OFF, settings.lookups.hathiTrust)
+    + switchHtml('data-lookup', 'googleBooks', 'Then in Google Books', ON_OFF, settings.lookups.googleBooks)
+    + switchHtml('data-lookup', 'wikidata', 'Original dates and titles from Wikidata, offered to confirm', ON_OFF, settings.lookups.wikidata);
   const sortsHtml = selectHtml('library', 'Library sorted by', Object.entries(SORTS).map(([key, sort]) => [key, sort.label]), settings.defaultSort.library)
     + selectHtml('wishlist', 'Wishlist sorted by', WISHLIST_SORTS, settings.defaultSort.wishlist);
   return `<p class="page-meta">For everyone using this catalog; saved with it.</p><div class="form">
-      ${SHARED_CHOICES.map(([key, label, options]) => chipsHtml('data-shared', key, label, options, settings[key])).join('')}
+      ${SHARED_CHOICES.map(([key, label, options]) => switchHtml('data-shared', key, label, options, settings[key])).join('')}
       <label class="field">Currency symbol<input data-currency value="${escapeHtml(settings.currency)}" maxlength="4" autocomplete="off"></label>
       <div class="field">Steps when adding a book<div class="chips">${promptsHtml}</div></div>
       <div class="field-row">${sortsHtml}</div>
@@ -143,7 +144,7 @@ function menuRowHtml(href, label, detail) {
 
 function mainHtml(state, today) {
   const { device } = state;
-  const lookHtml = DEVICE_CHOICES.filter(([key]) => LOOK_KEYS.includes(key)).map(([key, label, options]) => chipsHtml('data-key', key, label, options, device[key] ?? options[0][0])).join('');
+  const lookHtml = DEVICE_CHOICES.filter(([key]) => LOOK_KEYS.includes(key)).map(([key, label, options]) => switchHtml('data-key', key, label, options, device[key] ?? options[0][0])).join('');
   // The catalog's name is shown, so moving from the test catalog to the real one can be seen.
   const syncLine = !device.syncRepo ? 'Not connected yet. Advanced › Sync sets it up.'
     : `Catalog: ${device.syncRepo.split('/').pop()}. ${state.syncStatus || 'Connected.'} ${state.unsent ? `${state.unsent} changes waiting to be sent.` : 'Everything is sent.'}`;
@@ -161,7 +162,7 @@ function mainHtml(state, today) {
     + menuRowHtml('#/settings/trash', 'Trash', trashCount ? `${trashCount} ${trashCount === 1 ? 'item' : 'items'}` : 'empty')
     + menuRowHtml('#/value', 'Value', 'what the books are worth and what was paid')
     + menuRowHtml('#/settings/export', 'Export', 'CSV, JSON, CSL-JSON, BibTeX')
-    + menuRowHtml('#/settings/lists', 'Rename, merge or delete', 'categories, tags, series, bindings, materials, extras, places')
+    + menuRowHtml('#/settings/lists', 'Rename, merge or delete', 'categories, tags, authors, series, bindings, places')
     + menuRowHtml('#/settings/advanced', 'Advanced', 'shared settings, scanning, sync setup, about');
   const offline = state.offlineReady ? 'Ready to use offline.' : 'Not yet stored for offline use.';
   return `<div class="page-head"><h1 class="page-title">Settings</h1></div>
@@ -175,7 +176,7 @@ const backHtml = `<a class="back" href="#/settings">${iconHtml('back')} Settings
 
 function advancedHtml(state) {
   const { settings, device } = state;
-  const deviceChoicesHtml = DEVICE_CHOICES.filter(([key]) => !LOOK_KEYS.includes(key)).map(([key, label, options]) => chipsHtml('data-key', key, label, options, device[key] ?? options[0][0])).join('');
+  const deviceChoicesHtml = DEVICE_CHOICES.filter(([key]) => !LOOK_KEYS.includes(key)).map(([key, label, options]) => switchHtml('data-key', key, label, options, device[key] ?? options[0][0])).join('');
   return `${backHtml}<div class="page-head"><h1 class="page-title">Advanced</h1></div>
     <section class="block"><h2 class="block-title">The library</h2>${sharedHtml(settings)}</section>
     <section class="block"><h2 class="block-title">This device</h2><p class="page-meta">For this device only.</p><div class="form">${deviceChoicesHtml}

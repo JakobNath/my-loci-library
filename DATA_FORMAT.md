@@ -52,7 +52,7 @@ my-loci-library-data/
   wishlist/<id>.json
   sets/<id>.json            a set's own record (version 4)
   settings.json            settings shared by everyone using this catalog
-  images/thumb/<id>.jpg     about 200 px tall (a spine 600 px)
+  images/thumb/<id>.jpg     about 600 px tall (a cover saved before 24 December 2026: 200 px)
   images/detail/<id>.jpg    about 1,000 px tall (a spine 1,600 px); images made before 2026-11-11 are 600 px
   images/master/<id>.jpg    1,600 px on the long side; only for our own photos
   images/inbox/             covers left by laptop tools, waiting to be processed

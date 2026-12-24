@@ -144,7 +144,7 @@ export function render(container, state, actions) {
     const from = here.length ? here[0].copy.location : [];
     const buttonsHtml = arranging ? '<button type="button" class="btn btn-primary" data-action="done">Done</button>'
       : `<button type="button" class="btn" data-action="arrange">Arrange</button><button type="button" class="btn" data-action="move">Rename or move this shelf</button>
-        <button type="button" class="btn" data-action="delete">Delete this shelf</button>`;
+        <button type="button" class="btn is-quiet" data-action="delete">Delete this shelf</button>`;
     // An address kept from before a shelf was renamed leads to an empty shelf, where there is nothing to do.
     const toolsHtml = !here.length ? '' : moving ? moveFormHtml(from, hasShelvesInside(from))
       : `<div class="shelf-tools">${buttonsHtml}<p class="page-meta" role="status">${escapeHtml(hint)}</p></div>`;

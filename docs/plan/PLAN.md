@@ -47,7 +47,7 @@ Two GitHub repositories keep code and data separate: the app with its laptop too
 
 **Sync**
 
-- Each device keeps a full offline copy of the catalog and the grid thumbnails of physical books. Logos thumbnails are cached once seen, which keeps a phone's first download near 10 MB instead of 50 MB.
+- Each device keeps a full offline copy of the catalog and the grid thumbnails of physical books. Logos thumbnails are cached once seen, which keeps a phone's first download small.
 - When online, the app reads and writes the private data repo through GitHub. Saving a batch (say, 30 books) makes one commit, not hundreds.
 - Devices load the combined catalog file plus any records newer than it, so startup stays fast as the library grows. Only the laptop builds the combined file (daily, through `loci-backup`, or on demand). Phones write single records and never rebuild it.
 - Access is one key on Jakob's GitHub account, shared by our devices (laptop, Jakob's phone, wife's phone) and made without an expiry date, so setup is done once. The first device is set up by hand; each other device opens a setup link sent from one already connected (Settings › Advanced › Sync). The key is never put in a repository or in the app's code. Losing a phone means making a new key and sending the setup link again. (Changed on 10 November 2026 from one key per device, at Jakob's request: only the two of us use the app, and setup had to be far easier.)
@@ -241,7 +241,7 @@ Every cover is a JPEG in two sizes, made by one shared piece of code. JPEG was c
 
 | Size | Approx. dimensions | Approx. file size | Where it lives |
 | --- | --- | --- | --- |
-| Grid thumbnail | 200 px tall (spines 600 px) | about 10 KB | Cached offline on every device for instant scrolling |
+| Grid thumbnail | 600 px tall (200 px until 24 December 2026) | about 45 KB | Cached offline on every device for instant scrolling |
 | Detail image | 1,000 px tall (spines 1,600 px), lightly sharpened | about 100–150 KB (spines about 60 KB) | Loaded when a book is opened; cached once seen |
 
 - A tiny blurred placeholder shows while images load.
@@ -265,7 +265,7 @@ Most books need no photo: the online cover is used. Photos are for books with no
 - No enhancement (white balance, lighting) in the app. If it is ever wanted, it belongs on the laptop page, working from masters.
 - The result goes through the same compression. This is about 400 lines of plain code, loaded only when a photo is taken, with no outside library.
 
-With about 4,000 Logos books, total cover storage should land near 300 MB, plus about 0.2 MB per photographed book for its master, comfortable for GitHub. Phones keep physical-book thumbnails offline (about 10 MB) and cache the rest once seen.
+With about 4,000 Logos books, total cover storage should land near 300 MB, plus about 0.2 MB per photographed book for its master, comfortable for GitHub. Phones keep physical-book thumbnails offline (about 45 MB per 1,000 books) and cache the rest once seen.
 
 **Book sizes**
 
@@ -391,7 +391,7 @@ Settings stay short, and every setting must earn its place. The defaults are cho
 - Which steps batch-add leaves out: the original date, the binding (default: neither). Everything else is always asked (24 December 2026).
 - Default sort for Library and Wishlist.
 - Lookup sources: Open Library, HathiTrust, Google Books and Wikidata, each on or off. Google Books may need a free API key per device; without one it can refuse requests, and the app carries on with Open Library and manual entry.
-- Lists: rename or merge categories, tags, series, bindings, materials, extras and locations; delete a category, tag or location (a book on a deleted shelf stays in the room or case above it); add a binding, material or extra to its list, or remove one no copy uses.
+- Lists: rename or merge categories, tags, authors, series, bindings, materials, extras and locations; delete a category, tag or location (a book on a deleted shelf stays in the room or case above it); add a binding, material or extra to its list, or remove one no copy uses.
 
 *This device*
 

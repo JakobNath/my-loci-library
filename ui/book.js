@@ -99,17 +99,21 @@ export function render(container, state, actions) {
     ['Edition', edition.editionStatement],
     ['ISBN', edition.isbn],
     ['Other ISBNs', (edition.otherIsbns || []).join('; ')],
-    ['Library of Congress number', edition.identifiers.lccn],
-    ['OCLC number', edition.identifiers.oclc],
-    ['Call number', edition.identifiers.lcc],
-    ['Dewey number', edition.identifiers.ddc],
     ['Languages', edition.languages.join(', ')],
     ['Pages', edition.pages && `${edition.pages}${countPages(edition.pages) && String(countPages(edition.pages)) !== edition.pages ? ` (${countPages(edition.pages)} pages)` : ''}`],
     ['Format', entry.isDigital ? `Logos${edition.logosId ? ` (${edition.logosId})` : ''}` : 'Physical'],
     ['Category', work && work.category],
     ['Tags', work && work.tags.join(', ')],
-    ['Subjects', edition.subjects.join('; ')],
   ]);
+  // What only a library's catalog needs is folded away, so the facts a reader looks for stand alone.
+  const catalogFactsHtml = factsHtml([
+    ['Subjects', edition.subjects.join('; ')],
+    ['Call number', edition.identifiers.lcc],
+    ['Dewey number', edition.identifiers.ddc],
+    ['Library of Congress number', edition.identifiers.lccn],
+    ['OCLC number', edition.identifiers.oclc],
+  ]);
+  const catalogHtml = catalogFactsHtml ? `<details class="more"><summary>Subjects and catalog numbers</summary>${catalogFactsHtml}</details>` : '';
   // The spine beside the cover, when there is a spine photo (PLAN.md, "Taking photos").
   const spine = edition.images.find(image => image.kind === 'spine');
   const cover = edition.images.find(image => image.kind === 'cover' && !image.waiting);
@@ -151,7 +155,7 @@ export function render(container, state, actions) {
     </article>
     ${notesHtml}
     ${piecesHtml}
-    <section class="block"><h2 class="block-title">Edition</h2>${editionHtml}</section>
+    <section class="block"><h2 class="block-title">Edition</h2>${editionHtml}${catalogHtml}</section>
     <section class="block"><h2 class="block-title">${copiesTitleHtml}</h2>${copiesHtml(entry, state.settings.currency)}</section>
     <div data-more></div>
     ${viewerHtml}`;

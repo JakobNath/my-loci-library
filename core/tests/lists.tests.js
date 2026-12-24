@@ -6,7 +6,7 @@
 import { newRecord } from '../records.js';
 import { validateRecord } from '../validate.js';
 import { listValues, renameValue, removeValue, moveShelf, locationAfter, viewAfter } from '../lists.js';
-import { VIEW_DEFAULTS } from '../library.js';
+import { VIEW_DEFAULTS, buildLibrary } from '../library.js';
 import { chadwick } from './samples.js';
 import { copiesOnShelf } from '../shelf-order.js';
 import { equal, same, ok } from './check.js';
@@ -99,6 +99,30 @@ export const tests = [
       const shown = copiesOnShelf(now.map(record => ({ edition: chadwick, copies: [record] })), there).map(item => item.copy.id);
       same(shown, ['c0py0000000c', 'c0py0000000b', 'c0py0000000a']);
       ok(!changed.some(record => record.id === 'c0py0000000d'), 'a book with no place is left alone');
+    },
+  },
+  {
+    name: 'an author is renamed everywhere, and the old name still finds them',
+    fn() {
+      const wrong = newRecord('author', 'a0th0r00000a', NOW, { name: 'Fiódor Dostoievski', sortName: 'Dostoievski, Fiódor' });
+      const novel = work('w0rk0000000a', { authors: [wrong.id] });
+      same(listValues([wrong, novel], 'author'), [{ value: 'Fiódor Dostoievski', count: 1 }]);
+      const [renamed, ...rest] = renameValue([wrong, novel], 'author', wrong.name, 'Fyodor Dostoevsky', NOW);
+      same([renamed.id, renamed.name, renamed.sortName, renamed.otherNames, rest.length], [wrong.id, 'Fyodor Dostoevsky', null, ['Fiódor Dostoievski'], 0]);
+      same(validateRecord(renamed), []);
+    },
+  },
+  {
+    name: 'an author given another author\'s name becomes one with them: the works go over, once each, and no work loses its author',
+    fn() {
+      const [wrong, right] = [newRecord('author', 'a0th0r00000a', NOW, { name: 'Leo Tolstoi', otherNames: ['Tolstoi, Leo'] }), newRecord('author', 'a0th0r00000b', NOW, { name: 'Leo Tolstoy' })];
+      const works = [work('w0rk0000000a', { authors: [wrong.id] }), work('w0rk0000000b', { authors: [right.id, wrong.id] }), work('w0rk0000000c', { authors: [wrong.id], trashed: '2026-12-01' }), work('w0rk0000000d', { authors: [right.id] })];
+      const changed = new Map(renameValue([wrong, right, ...works], 'author', 'Leo Tolstoi', 'Leo Tolstoy', NOW, '2026-12-24').map(record => [record.id, record]));
+      same(['a', 'b', 'c', 'd'].map(letter => changed.get(`w0rk0000000${letter}`)?.authors), [[right.id], [right.id], [right.id], undefined]);
+      same([changed.get(right.id).name, changed.get(right.id).otherNames, changed.get(wrong.id).trashed], ['Leo Tolstoy', ['Leo Tolstoi', 'Tolstoi, Leo'], '2026-12-24']);
+      // The other phone, not having heard, added a work of the author merged here.
+      const late = work('w0rk0000000e', { authors: [wrong.id] });
+      equal(buildLibrary([changed.get(wrong.id), changed.get(right.id), late]).authorsById.get(wrong.id).name, 'Leo Tolstoi');
     },
   },
 ];

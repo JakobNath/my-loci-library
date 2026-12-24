@@ -1,12 +1,15 @@
-// Managed lists (PLAN.md, "Settings": "Lists"): the categories, tags, series,
-// bindings, materials, extras and places in use, and renaming, moving or
+// Managed lists (PLAN.md, "Settings": "Lists"): the categories, tags, authors,
+// series, bindings, materials, extras and places in use, and renaming, moving or
 // deleting one, which edits every record that uses it. Renaming to a name
-// already in use merges the two. These values live only on the records
+// already in use merges the two. Apart from authors, who have records of
+// their own, these values live only on the records
 // (DATA_FORMAT.md, "settings.json"), apart from the binding, material and
 // extras choices, which the shared settings also list.
 
 import { withField } from './records.js';
-import { isInside } from './library.js';
+import { isInside, sortNameOf } from './library.js';
+import { normalizeForSearch } from './search.js';
+import { trashRecord } from './trash.js';
 import { keyBetween, copiesOnShelf, endOfShelf } from './shelf-order.js';
 
 // For each list: which records hold it, how to read its values from one, and
@@ -22,7 +25,7 @@ const LISTS = {
   extra: { type: 'copy', field: 'extras', values: copy => copy.extras, change: changeInList },
   place: { type: 'copy', field: 'location', values: copy => copy.location.map((part, i) => copy.location.slice(0, i + 1)).filter(path => path[path.length - 1]) },
 };
-export const LIST_KINDS = Object.keys(LISTS);
+export const LIST_KINDS = [...Object.keys(LISTS), 'author'];
 
 function changeOne(value, from, to) {
   return value === from ? to : value;
@@ -42,6 +45,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * @returns {{ value: string|string[], count: number }[]}
  */
 export function listValues(records, kind) {
+  if (kind === 'author') return authorValues([...records]);
   const list = LISTS[kind];
   const counts = new Map();
   for (const record of records) {
@@ -61,10 +65,12 @@ export function listValues(records, kind) {
  * @param {Iterable<object>} records every record, including those in the trash
  * @param {string} kind one of LIST_KINDS
  * @param {string|string[]} from the value now
- * @param {string|string[]|null} to the new value; null deletes it (removeValue)
+ * @param {string|string[]|null} to the new value; null deletes it (removeValue); an author is never deleted
+ * @param {string} [today] the day here, for an author who goes to the trash in a merge
  * @returns {object[]} the changed records, to save
  */
-export function renameValue(records, kind, from, to, now) {
+export function renameValue(records, kind, from, to, now, today = now.slice(0, 10)) {
+  if (kind === 'author') return renameAuthor([...records], from, to, now, today);
   if (kind === 'place') return moveCopies(records, location => locationAfter(location, from, to), now);
   const list = LISTS[kind];
   const changed = [];
@@ -74,6 +80,40 @@ export function renameValue(records, kind, from, to, now) {
     if (!sameValue(value, record[list.field])) changed.push(withField(record, list.field, value, now));
   }
   return changed;
+}
+
+// The authors of works in use, by name, each with the number of works; in order of surname.
+function authorValues(records) {
+  const authors = new Map(records.filter(record => record.type === 'author').map(author => [author.id, author]));
+  const counts = new Map();
+  for (const work of records) {
+    if (work.type !== 'work' || work.trashed) continue;
+    for (const name of new Set(work.authors.map(id => authors.get(id)?.name).filter(Boolean))) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const sortNames = new Map([...authors.values()].map(author => [author.name, sortNameOf(author)]));
+  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => sortNames.get(a.value).localeCompare(sortNames.get(b.value)));
+}
+
+// An author given another name. The old one is kept among their other names, so a search for it, and a
+// later book whose record uses it, still find them. When the new name is another author's, the two are one
+// person: every work goes to that author, and the record no longer needed goes to the trash.
+function renameAuthor(records, from, to, now, today) {
+  const nameKey = normalizeForSearch;
+  const authors = records.filter(record => record.type === 'author' && !record.trashed);
+  const named = authors.filter(author => author.name === from);
+  if (!named.length) return [];
+  const others = authors.filter(author => author.name !== from);
+  const kept = others.find(author => author.name === to) || others.find(author => nameKey(author.name) === nameKey(to)) || named[0];
+  const gone = named.filter(author => author !== kept);
+  const otherNames = [...new Set([...kept.otherNames, kept.name, from, ...gone.flatMap(author => author.otherNames)])].filter(name => name !== to);
+  let author = kept.name === to ? kept : withField(kept, 'name', to, now);
+  // A sort form written for the old name would file the author under it.
+  if (author !== kept && author.sortName) author = withField(author, 'sortName', null, now);
+  if (!sameValue(otherNames, kept.otherNames)) author = withField(author, 'otherNames', otherNames, now);
+  const goneIds = new Set(gone.map(other => other.id));
+  const works = records.filter(record => record.type === 'work' && record.authors.some(id => goneIds.has(id)))
+    .map(work => withField(work, 'authors', [...new Set(work.authors.map(id => (goneIds.has(id) ? kept.id : id)))], now));
+  return [...(author !== kept ? [author] : []), ...works, ...gone.map(other => trashRecord(other, today, now))];
 }
 
 /**

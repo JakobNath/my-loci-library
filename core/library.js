@@ -24,8 +24,10 @@ export function buildLibrary(records, { searchText = true } = {}) {
   const copiesByEdition = new Map();
   const wishlist = [];
   const trashedWorks = new Map();
+  const trashedAuthors = new Map();
   for (const record of records) {
     if (record.trashed && record.type === 'work') trashedWorks.set(record.id, record);
+    if (record.trashed && record.type === 'author') trashedAuthors.set(record.id, record);
     if (record.trashed) continue;
     if (record.type === 'work') worksById.set(record.id, record);
     else if (record.type === 'author') authorsById.set(record.id, record);
@@ -42,6 +44,12 @@ export function buildLibrary(records, { searchText = true } = {}) {
   if (trashedWorks.size) {
     for (const edition of editionsById.values()) {
       for (const { work } of edition.contents) if (trashedWorks.has(work)) worksById.set(work, trashedWorks.get(work));
+    }
+  }
+  // The same for an author merged into another on one phone while the other added a work of theirs.
+  if (trashedAuthors.size) {
+    for (const work of worksById.values()) {
+      for (const id of work.authors) if (trashedAuthors.has(id)) authorsById.set(id, trashedAuthors.get(id));
     }
   }
   const entries = [];

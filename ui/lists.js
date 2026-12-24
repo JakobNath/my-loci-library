@@ -1,4 +1,4 @@
-// Settings › Lists (PLAN.md, "Settings"): the categories, tags, series,
+// Settings › Lists (PLAN.md, "Settings"): the categories, tags, authors, series,
 // bindings, materials, extras and places in use, each with how many books use
 // it. Tapping one renames it everywhere; choosing a name already in use merges
 // the two. A category, tag or place can also be deleted, which deletes no
@@ -9,11 +9,12 @@
 import { escapeHtml } from '../core/html.js';
 import { listValues, renameValue, removeValue, locationAfter, viewAfter } from '../core/lists.js';
 import { isInside } from '../core/library.js';
+import { normalizeForSearch } from '../core/search.js';
 import { FIELD_HELP } from './field-help.js';
 import { suggestAttributesHtml, wireSuggestions } from './suggest.js';
 
-// [kind, label, what each one counts]: categories and tags belong to works, series to editions, the rest to copies.
-const KINDS = [['category', 'Categories', 'work'], ['tag', 'Tags', 'work'], ['series', 'Series', 'book'], ['binding', 'Bindings', 'copy'],
+// [kind, label, what each one counts]: categories, tags and authors belong to works, series to editions, the rest to copies.
+const KINDS = [['category', 'Categories', 'work'], ['tag', 'Tags', 'work'], ['author', 'Authors', 'work'], ['series', 'Series', 'book'], ['binding', 'Bindings', 'copy'],
   ['material', 'Materials', 'copy'], ['extra', 'Extras', 'copy'], ['place', 'Places', 'copy']];
 // The kinds whose choices are kept in the shared settings, by their key there, with the explanation shown above them.
 const CHOICES = { binding: 'bindings', material: 'materials', extra: 'extras' };
@@ -124,8 +125,11 @@ export function renderLists(box, state, actions, first = 'category') {
     const item = values[Number(event.target.dataset.renameForm)];
     const name = event.target.to.value.trim();
     if (!name || name === lastPart(item.value)) { editing = null; draw(); return; }
+    // Two authors made one cannot be told apart again by the app, so it asks.
+    const other = kind === 'author' && values.find(({ value }) => value !== item.value && normalizeForSearch(value) === normalizeForSearch(name));
+    if (other && !confirm(`“${other.value}” is already an author here.\n\nMake “${item.value}” and “${other.value}” one person? All their works will then be by “${name}”.`)) return;
     const to = Array.isArray(item.value) ? [...item.value.slice(0, -1), name] : name;
-    const changed = renameValue(state.records.values(), kind, item.value, to, actions.now());
+    const changed = renameValue(state.records.values(), kind, item.value, to, actions.now(), actions.today());
     if (CHOICES[kind]) {
       const key = CHOICES[kind];
       await actions.saveSettings({ [key]: [...new Set(state.settings[key].map(choice => (choice === item.value ? name : choice)))] }, { redraw: false });

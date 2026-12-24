@@ -82,8 +82,8 @@ function itemHtml(item) {
   return `<div class="block wish" id="wish-${escapeHtml(item.id)}"><div class="wish-head">${coverPictureHtml(item)}<div>`
     + `<h2 class="block-title">${escapeHtml(item.title)}</h2><p class="wish-line">${lineHtml}</p></div></div>${notesHtml}`
     + `<div class="actions"><a class="btn btn-primary" href="#/new/${escapeHtml(item.id)}">I bought it</a>`
-    + `<button class="btn" data-action="edit" data-id="${escapeHtml(item.id)}">Edit</button>`
-    + `<button class="btn" data-action="remove" data-id="${escapeHtml(item.id)}">Remove</button></div></div>`;
+    + `<button class="btn is-quiet" data-action="edit" data-id="${escapeHtml(item.id)}">Edit</button>`
+    + `<button class="btn is-quiet" data-action="remove" data-id="${escapeHtml(item.id)}">Remove</button></div></div>`;
 }
 
 export function render(container, state, actions) {
@@ -116,14 +116,15 @@ export function render(container, state, actions) {
   function draw() {
     const sort = state.device.wishSort || state.settings.defaultSort.wishlist;
     const items = sortedItems(state.library.wishlist.map(wish => wish.item), sort);
-    const sortHtml = SORTS.map(([value, label]) => `<button class="chip${value === sort ? ' is-on' : ''}" data-action="sort" data-value="${value}">${escapeHtml(label)}</button>`).join('');
+    const sortHtml = SORTS.map(([value, label]) => `<button class="${value === sort ? 'is-on' : ''}" aria-pressed="${value === sort}" data-action="sort" data-value="${value}">${escapeHtml(label)}</button>`).join('');
     const listHtml = items.map(item => (editing === item.id ? formHtml(item, null) : itemHtml(item))).join('');
     const countHtml = escapeHtml(`${items.length} wanted`);
+    const sortBarHtml = items.length > 1 ? `<div class="toolbar"><div class="segmented" role="group" aria-label="Sorted by">${sortHtml}</div></div>` : '';
     const setGapsHtml = editing ? '' : gapsHtml();
     const newHtml = editing === 'find' ? FIND_HTML : editing === 'new' ? formHtml(null, draft) : '';
-    const addButtonHtml = editing === 'find' || editing === 'new' ? '' : '<button class="btn btn-primary" data-action="find">Add to wishlist</button>';
-    container.innerHTML = `<div class="page-head"><h1 class="page-title">Wishlist</h1><p class="page-meta">${countHtml}</p></div>
-      <div class="toolbar"><div class="chips">${sortHtml}</div>${addButtonHtml}</div>
+    const addButtonHtml = editing === 'find' || editing === 'new' ? '' : '<button class="btn btn-primary" data-action="find">Add a wish</button>';
+    container.innerHTML = `<div class="page-head with-button"><div><h1 class="page-title">Wishlist</h1><p class="page-meta">${countHtml}</p></div>${addButtonHtml}</div>
+      ${sortBarHtml}
       ${setGapsHtml}
       ${newHtml}
       ${listHtml || (editing ? '' : '<p class="empty">Nothing on the wishlist yet.</p>')}`;

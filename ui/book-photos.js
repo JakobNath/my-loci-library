@@ -19,10 +19,10 @@ export function picturesHtml(entry) {
     // A Google Books cover saved before 1.16.0 only as an address was never fetched: it counts as none.
     const image = entry.edition.images.find(other => other.kind === kind && !other.waiting);
     const state = !image ? 'none yet' : image.source === 'photo' ? 'our photo' : 'from online';
-    const removeHtml = image ? `<button type="button" class="btn" data-action="remove-photo" data-value="${kind}">Remove</button>` : '';
+    const removeHtml = image ? `<button type="button" class="btn is-quiet" data-action="remove-photo" data-value="${kind}">Remove</button>` : '';
     return `<div class="picture-row"><span>${KIND_NAMES[kind]} <span class="muted">(${escapeHtml(state)})</span></span>`
-      + `<span class="picture-buttons"><label class="btn">${image && image.source === 'photo' ? 'Retake' : 'Take'}${photoInputHtml(kind, true)}</label>`
-      + `<label class="btn">Choose${photoInputHtml(kind, false)}</label>${removeHtml}</span></div>`;
+      + `<span class="picture-buttons"><label class="btn is-quiet">${image && image.source === 'photo' ? 'Retake' : 'Take'}${photoInputHtml(kind, true)}</label>`
+      + `<label class="btn is-quiet">Choose${photoInputHtml(kind, false)}</label>${removeHtml}</span></div>`;
   }).join('');
   return `<section class="block pictures"><h2 class="block-title">Pictures</h2>${rowsHtml}</section>`;
 }

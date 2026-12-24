@@ -125,6 +125,7 @@ label.btn { position: relative; }
 
 /* Wishlist: covers on the items, and the find box's results */
 .wish-head { display: flex; gap: var(--space-3); align-items: flex-start; }
+.wish .notes { margin: var(--space-3) 0 0; }
 .wish-cover { width: 64px; flex: none; border-radius: var(--cover-radius); box-shadow: var(--shadow-cover); }
 .wish-line { margin: var(--space-1) 0 0; color: var(--ink-2); font: var(--fs-small)/1.4 var(--font-ui); }
 .choice-button.result { display: flex; flex-direction: row; gap: var(--space-3); align-items: center; text-align: start; }
@@ -134,8 +135,10 @@ label.btn { position: relative; }
 
 /* Settings: the short main page's menu rows */
 .menu { display: grid; margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--card-line); border-radius: var(--radius-lg); overflow: hidden; }
-.menu-row { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: var(--space-3) var(--space-4); color: var(--ink); font: 600 var(--fs-base) var(--font-ui); border-top: 1px solid var(--line); }
+.menu-row { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: var(--space-3) var(--space-4); color: var(--ink); font: 600 var(--fs-base) var(--font-ui); border-top: 1px solid var(--line); }
 .menu-row:first-child { border-top: 0; }
+.menu-row { padding-right: calc(var(--space-5) + var(--space-4)); }
+.menu-row::after { content: ""; position: absolute; right: var(--space-4); top: 50%; width: 8px; height: 8px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
 .menu-row .page-meta { margin: 0; font-weight: 400; }
 .settings-foot { text-align: center; }
 /* Settings › Advanced › Sync: the three steps sit well apart from the current status */
@@ -167,7 +170,8 @@ button.menu-row:first-child { border-top: 0; }
 .btn-big { padding: 12px 24px; font-size: 17px; }
 .form { display: grid; gap: var(--space-4); }
 .form fieldset { border: 1px solid var(--card-line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); margin: 0; display: grid; gap: var(--space-3); min-width: 0; }
-.form legend { font: var(--h2-weight) var(--fs-h2) var(--font-display); color: var(--accent-ink); padding: 0 var(--space-1); }
+/* The heading stands inside its card, not across the card's edge as browsers draw it. */
+.form legend { float: left; width: 100%; font: var(--h2-weight) var(--fs-h2) var(--font-display); color: var(--accent-ink); padding: 0; }
 .field textarea { min-height: 5em; resize: vertical; }
 /* Under a box: a one-tap answer and a search link, side by side. */
 .field-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
@@ -212,14 +216,14 @@ button.menu-row:first-child { border-top: 0; }
 /* The main button of a form. Only screens loaded when opened have one (Add, the entry form, Settings,
    "Works in this book"), so it moved here from app.css on 12 November 2026 to make room at start-up. */
 /* A long form's Save stays in reach at the foot of the screen, above the tabs. */
-.form-save { position: sticky; bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); z-index: 4; display: flex; margin: var(--space-4) calc(-1 * var(--space-3)); padding: var(--space-3); background: var(--bg); border-top: 1px solid var(--line); }
+.form-save { position: sticky; bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); z-index: 4; display: flex; margin: var(--space-4) calc(-1 * var(--space-3)); padding: var(--space-3); background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 var(--space-1) 0 var(--bg); /* no sliver of the form between it and the tabs */ }
 .form-save .btn { flex: 1; }
 @media (min-width: 900px) { .form-save { bottom: 0; } .form-save .btn { flex: none; } }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 /* The book page's Pictures section (ui/book-photos.js). */
 .picture-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) 0; }
-.picture-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.picture-buttons { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--space-4)); /* the words line up with the line above */ }
 
 /* Adding a collection: one card per work (ui/add-works.js); an unanswered card is outlined after Next */
 .work-card .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
