@@ -223,3 +223,51 @@ test('a first download whose catalog.json cannot be read downloads every file in
   assert.equal(phone.state.local.size, 2);
   assert.deepEqual(result.unreadable, ['catalog.json']);
 });
+
+test('a first download cut short and a book edited since: the edit is merged, not replaced by catalog.json', async () => {
+  const github = fakeGitHub();
+  const stored = copy(39);
+  github.commitFiles({ [recordPath(stored)]: recordToFileText(stored), 'catalog.json': JSON.stringify({ format: 1, built: T0, copies: [stored] }) });
+  const phone = device(github);
+  phone.edit(withField(stored, 'notes', 'Written here', '2026-11-10T11:00:00Z'));
+  await phone.pull();
+  assert.equal(phone.state.local.get(stored.id).notes, 'Written here');
+});
+
+test('a record without its edit stamps, or without a title, is skipped and named: it would stop the Library from being drawn', async () => {
+  const github = fakeGitHub();
+  const good = copy(40);
+  const work = newRecord('work', ids(41), T0, { title: 'Phaedo' });
+  const stampless = { ...copy(42) };
+  delete stampless.changed;
+  github.commitFiles({ [recordPath(good)]: recordToFileText(good), [recordPath(work)]: JSON.stringify({ ...work, title: null }), [`copies/${stampless.id}.json`]: JSON.stringify(stampless) });
+  const phone = device(github);
+  const result = await phone.pull();
+  assert.deepEqual([...phone.state.local.keys()], [good.id]);
+  assert.equal(result.unreadable.length, 2);
+});
+
+test('a list of files GitHub cut short stops the sync, since a file left out would look deleted', async () => {
+  const github = fakeGitHub();
+  github.commitFiles({ 'README.md': 'x' });
+  github.cutList();
+  await assert.rejects(device(github).pull(), /more files than GitHub lists at once/);
+});
+
+test('being asked to slow down is not told as a wrong key', async () => {
+  const github = fakeGitHub();
+  github.commitFiles({ 'README.md': 'x' });
+  github.refuseNext(403, { 'retry-after': '60' });
+  await assert.rejects(device(github).pull(), /wait a few minutes/);
+  github.refuseNext(403);
+  await assert.rejects(device(github).pull(), /did not let this key/);
+});
+
+test('a picture over 1 MB comes down whole', async () => {
+  const github = fakeGitHub();
+  github.commitFiles({ 'images/detail/a00000000001.jpg': 'x'.repeat(1300000), 'images/thumb/a00000000001.jpg': 'small' });
+  const sync = connectToGitHub({ repo: 'test/data', key: 'test-key', fetchFn: github.fetchFn });
+  assert.equal((await sync.image('images/detail/a00000000001.jpg')).size, 1300000);
+  assert.equal((await sync.image('images/thumb/a00000000001.jpg')).size, 5);
+  await assert.rejects(sync.image('images/thumb/a00000000002.jpg'), error => error.status === 404);
+});

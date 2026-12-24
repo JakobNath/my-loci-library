@@ -455,10 +455,10 @@ export function recordsFromForm(form, existing, context) {
     for (const [i, line] of lines.entries()) {
       const match = matches[i];
       if (line.work) { contents.push(entryFor(line.work.id)); continue; }
-      // A line still as the list gives it takes the list's details; a line a person changed is saved as typed.
       // What was given for this work alone (its card while adding). Matched by title and, when the row
       // names one, author: Sappho's and Alcaeus's "Fragments" are two works.
       const own = (form.workDetails || []).find(row => key(row.title) === key(line.title) && (row.author === undefined || key(row.author) === key(line.author || ''))) || {};
+      // A line still as the list gives it takes the list's details; a line a person changed is saved as typed.
       const listed = knownSet.works.find(item => key(item.title) === key(line.title) && key(item.author) === key(line.author || ''));
       if (listed && listed.piece) {
         const piece = { title: line.title, author: line.author || null, originalTitle: listed.originalTitle || null, date: line.date || null };

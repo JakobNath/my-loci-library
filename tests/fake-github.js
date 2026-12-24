@@ -13,6 +13,8 @@ export function fakeGitHub({ key = 'test-key' } = {}) {
   const trees = new Map(); // sha → Map(path → blob sha)
   const commits = new Map(); // sha → { tree, parent }
   let head = null;
+  const refusals = []; // answers given instead of the next requests: { status, headers }
+  let listIsCut = false; // GitHub leaves files out of a very long list, and says so
   let counter = 0;
   const calls = [];
 
@@ -53,6 +55,7 @@ export function fakeGitHub({ key = 'test-key' } = {}) {
     const path = url.replace(/^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+/, '');
     calls.push(`${method} ${path}`);
     if (options.headers.Authorization !== `Bearer ${key}`) return answer(401, { message: 'Bad credentials' });
+    if (refusals.length) { const { status, headers } = refusals.shift(); return answer(status, { message: 'Refused' }, headers); }
     const body = options.body ? JSON.parse(options.body) : null;
     let match;
     if (method === 'GET' && path === '') return answer(200, { full_name: 'test/data' });
@@ -60,7 +63,7 @@ export function fakeGitHub({ key = 'test-key' } = {}) {
     if (method === 'GET' && (match = path.match(/^\/git\/commits\/(\w+)$/))) return answer(200, { tree: { sha: commits.get(match[1]).tree } });
     if (method === 'GET' && (match = path.match(/^\/git\/trees\/(\w+)\?recursive=1$/))) {
       const files = trees.get(commits.get(match[1]).tree);
-      return answer(200, { tree: [...files].map(([file, sha]) => ({ path: file, sha, type: 'blob' })) });
+      return answer(200, { tree: [...files].map(([file, sha]) => ({ path: file, sha, type: 'blob' })), truncated: listIsCut });
     }
     if (method === 'GET' && (match = path.match(/^\/git\/blobs\/(\w+)$/))) return answer(200, { content: blobs.get(match[1]).toString('base64'), encoding: 'base64' });
     if (method === 'GET' && (match = path.match(/^\/contents\/([^?]+)/))) {
@@ -90,6 +93,8 @@ export function fakeGitHub({ key = 'test-key' } = {}) {
     fetchFn,
     commitFiles,
     calls,
+    refuseNext: (status, headers = {}) => refusals.push({ status, headers }),
+    cutList: () => { listIsCut = true; },
     commitCount: () => { let n = 0; for (let at = head; at; at = commits.get(at).parent) n++; return n; },
     fileText: path => { const sha = filesAtHead().get(path); return sha ? blobs.get(sha).toString('utf8') : null; },
   };

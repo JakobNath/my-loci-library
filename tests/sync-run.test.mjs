@@ -140,3 +140,36 @@ test('a file the download skipped is named in the sync line every time, and as a
   assert.match(app.state.syncStatus, /copies\/t00000000006\.json/);
   assert.equal(app.notes.length, 1, 'a quiet sync does not repeat the note');
 });
+
+test('a value saved while the same book is downloading is kept beside what the other phone wrote, and stays queued', async () => {
+  const storage = memoryStorage();
+  const app = appWith([], storage);
+  const drawn = copyRecord('t00000000009');
+  app.state.records.set(drawn.id, drawn);
+  const github = quietGitHub();
+  const pull = github.pull;
+  github.pull = async device => {
+    // The other phone's note is on its way when a value is typed here.
+    const edited = withField(app.state.records.get(drawn.id), 'value', 45, T1);
+    app.state.records.set(edited.id, edited);
+    storage.queue(edited);
+    return { ...(await pull(device)), records: [withField(drawn, 'notes', 'From the other phone', T0)] };
+  };
+  await runSync(app, github, true);
+  const { notes, value } = app.state.records.get(drawn.id);
+  assert.deepEqual([notes, value, storage.outboxIds()], ['From the other phone', 45, [drawn.id]]);
+});
+
+test('settings changed while a sync brings settings are kept, and still wait to be sent', async () => {
+  const storage = memoryStorage();
+  const app = appWith([], storage);
+  const github = quietGitHub();
+  const pull = github.pull;
+  github.pull = async device => {
+    app.state.settings = { ...app.state.settings, currency: '€' };
+    await storage.saveMeta('settingsUnsent', true);
+    return { ...(await pull(device)), settings: { ...SHARED_DEFAULTS, dateStyle: 'CE' } };
+  };
+  await runSync(app, github, true);
+  assert.equal(app.state.settings.currency, '€');
+});
