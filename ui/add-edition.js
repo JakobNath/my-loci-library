@@ -18,8 +18,8 @@ import { searchLinkHtml } from './date-help.js';
 export function editionStepHtml(book) {
   const found = book.found;
   const rows = book.publisherRows || publisherRows(found.publisher, found.place);
-  const rowsHtml = rows.map((row, i) => `<div class="field-row">${fieldHtml(i ? 'Another publisher' : 'Publisher', 'publisher', row.publisher, { missing: !i && !row.publisher })}`
-    + `${fieldHtml('Place', 'place', row.place, { missing: !i && !row.place })}</div>`).join('');
+  const rowsHtml = rows.map((row, i) => `<div class="field-row">${fieldHtml(i ? 'Another publisher' : 'Publisher', 'publisher', row.publisher, { missing: !i && !row.publisher, suggest: 'publishers' })}`
+    + `${fieldHtml('Place', 'place', row.place, { missing: !i && !row.place, suggest: 'places' })}</div>`).join('');
   // A year a record gave but that is older than ISBNs was set aside (core/book-data.js): say so here, where it is typed.
   const earlyHtml = found.yearSetAside && !found.year
     ? `<p class="step-hint is-missing">${escapeHtml(`The record's year, ${found.yearSetAside}, is older than ISBNs, so it is an earlier printing's: type the year printed in this copy.`)}</p>` : '';
@@ -39,8 +39,8 @@ export function editionStepHtml(book) {
       ${fieldHtml('Edition statement', 'editionStatement', found.editionStatement, { help: true })}
       ${fieldHtml('ISBN', 'isbn', found.isbn, { missing: !found.isbn })}
       ${fieldHtml('Other ISBNs printed (separate with ;)', 'otherIsbns', book.otherIsbnsText, { help: true })}${offeredHtml}
-      <div class="field-row">${fieldHtml('Series', 'series', found.series, { help: true })}${fieldHtml('Number in series', 'seriesNumber', found.seriesNumber)}</div>
-      <div class="field-row">${fieldHtml('Set', 'set', found.set, { help: true })}${fieldHtml('Volume', 'volume', found.volume)}</div>
+      <div class="field-row">${fieldHtml('Series', 'series', found.series, { help: true, suggest: 'series' })}${fieldHtml('Number in series', 'seriesNumber', found.seriesNumber)}</div>
+      <div class="field-row">${fieldHtml('Set', 'set', found.set, { help: true, suggest: 'sets' })}${fieldHtml('Volume', 'volume', found.volume)}</div>
       ${fieldHtml('Pages, as printed', 'pages', found.pages, { missing: !found.pages, help: true })}
       ${navHtml()}</form>`;
 }

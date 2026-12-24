@@ -3,7 +3,7 @@
 
 import { fromOpenLibrary, fromGoogleBooks, combineFound, candidatesFromSearch, searchQueries, workFromOpenLibrary, suggestOriginalDates, yearFromText, titleCase } from '../lookup.js';
 import { emptyFound } from '../lookup.js';
-import { tidyPeople, contributorsFromSteps, editionLanguages } from '../people.js';
+import { tidyPeople, contributorsFromSteps, editionLanguages, laterPrintingNote } from '../people.js';
 import { typedNames } from '../contents.js';
 import { editionsWithIsbn, suggestWorks } from '../matching.js';
 import { buildLibrary } from '../library.js';
@@ -278,6 +278,24 @@ export const tests = [
       same(editionLanguages({ typed: '', found: ['German'], original: 'German', isTranslated: false }), ['German']);
       same(editionLanguages({ typed: '', found: [], original: 'English', isTranslated: false }), ['English'], 'Pride and Prejudice');
       same(editionLanguages({ typed: '', found: [], original: 'Latin', isTranslated: true }), [], 'a translation is never given its original language');
+    },
+  },
+  {
+    name: 'a date later than the author\'s death is said to be a later printing: Sanditon, 1925',
+    fn() {
+      const deaths = [{ name: 'Jane Austen', died: 1817 }, { name: 'Karl Marx', died: 1883 }, { name: 'Friedrich Engels', died: 1895 }, { name: 'Ovid', died: 17 }, { name: 'Athanasius', died: 373 }];
+      equal(laterPrintingNote('1925', ['Jane Austen'], deaths), 'Jane Austen died in 1817, so 1925 is a later printing. When was it written?');
+      equal(laterPrintingNote('c. 1922–25', ['Austen, Jane'], deaths), 'Austen, Jane died in 1817, so c. 1922–25 is a later printing. When was it written?', 'the name as typed');
+      equal(laterPrintingNote('1817', ['Jane Austen'], deaths), '', 'the year of the death may be a first publication');
+      equal(laterPrintingNote('1811–1817', ['Jane Austen'], deaths), '');
+      equal(laterPrintingNote('before 1925', ['Jane Austen'], deaths), '', 'an open date may be in the lifetime');
+      equal(laterPrintingNote('1885', ['Karl Marx', 'Friedrich Engels'], deaths), '', 'one of two authors was still alive');
+      equal(laterPrintingNote('1932', ['Karl Marx', 'Friedrich Engels'], deaths), 'Friedrich Engels died in 1895, so 1932 is a later printing. When was it written?');
+      equal(laterPrintingNote('1932', ['Karl Marx', 'Moses Hess'], deaths), '', 'when the other died is not known');
+      equal(laterPrintingNote('1471', ['Ovid'], deaths), 'Ovid died in AD 17, so 1471 is a later printing. When was it written?');
+      equal(laterPrintingNote('5th c.', ['Athanasius'], deaths), '', 'nothing was printed then');
+      same([laterPrintingNote('', ['Jane Austen'], deaths), laterPrintingNote('soon', ['Jane Austen'], deaths), laterPrintingNote('1925', [], deaths), laterPrintingNote('1925', ['Jane Austen'], [])], ['', '', '', '']);
+      equal(laterPrintingNote('1489', ['Plato'], [{ name: 'Plato', died: -347 }]), 'Plato died in 347 BC, so 1489 is a later printing. When was it written?');
     },
   },
 ];

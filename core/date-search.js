@@ -65,47 +65,19 @@ function subjectOf(title, authorNames) {
 
 // The working-date rule (PLAN.md, "Which date is the working date"), said to
 // the search so that its summary answers with one date rather than several.
-// Each kind of work a person may choose beside the date box (ui/date-help.js)
-// narrows it to that kind's rule.
-const PUBLISHED_OR_WRITTEN = 'the year it was first published if that was in the author\'s lifetime, otherwise when it was written';
-const REVISED = 'If the author later revised it, also give the year of the final edition.';
-const DATE_ASKED = {
-  any: `Give one date: ${PUBLISHED_OR_WRITTEN}. For a letter give its date, for a speech or sermon when it was delivered, for a play its first performance. ${REVISED}`,
-  book: `Give one date: ${PUBLISHED_OR_WRITTEN}. ${REVISED}`,
-  letter: 'Give one date: the date on the letter.',
-  speech: 'Give one date: when it was delivered.',
-  play: 'Give one date: its first performance, or when it was written if that is not known.',
-  poem: `Give one date: ${PUBLISHED_OR_WRITTEN}.`,
-  ancient: 'Give one date or range of years: when it was written, as scholars date it.',
-};
-
-// How each kind's question begins: "When was the play Oedipus the King by Sophocles first performed?"
-const DATE_QUESTION = {
-  any: subject => `What is the original date of ${subject}?`,
-  book: subject => `When was ${subject} first published?`,
-  letter: subject => `What is the date of the letter ${subject}?`,
-  speech: subject => `When was ${subject} delivered?`,
-  play: subject => `When was the play ${subject} first performed?`,
-  poem: subject => `When was the poem ${subject} first published?`,
-  ancient: subject => `When was ${subject} written?`,
-};
-
-/** What the search is told about the date wanted, for a kind of work or for any work. */
-const dateAsked = kind => DATE_ASKED[kind] || DATE_ASKED.any;
+const DATE_ASKED = 'Give one date: the year it was first published if that was in the author\'s lifetime, otherwise when it was written.'
+  + ' For a letter give its date, for a speech or sermon when it was delivered, for a play its first performance.'
+  + ' If the author later revised it, also give the year of the final edition.';
 
 /**
  * The question asked about a work's original date. It carries the
  * working-date rule, so the answer is the one date the catalog wants.
  * @param {string} title the work's title, as the catalog gives it
  * @param {string[]} authorNames its authors' names (may be empty)
- * @param {string} [kind] the kind of work a person chose: book, letter, speech, play, poem or ancient
  * @returns {string} "What is the original date of Pride and Prejudice by Jane Austen? Give one date: …"
  */
-export function workDateQuestion(title, authorNames, kind = '') {
-  // "the play Antigone", not "the play the Antigone": the "the" an anonymous work is given is left out after a noun.
-  const named = ['letter', 'play', 'poem'].includes(kind);
-  const subject = named ? subjectOf(title, authorNames).replace(/^the /, '') : subjectOf(title, authorNames);
-  return `${(DATE_QUESTION[kind] || DATE_QUESTION.any)(subject)} ${dateAsked(kind)}`;
+export function workDateQuestion(title, authorNames) {
+  return `What is the original date of ${subjectOf(title, authorNames)}? ${DATE_ASKED}`;
 }
 
 /**
@@ -116,16 +88,15 @@ export function workDateQuestion(title, authorNames, kind = '') {
  * same title.
  * @param {string} title the work's title as on the card
  * @param {{ title?: string, subtitle?: string, set?: string, volume?: string, authors?: string[] }} found the book
- * @param {string} [kind] as for workDateQuestion
  * @returns {string} "'The Condition of the Working Class in England', printed in The Marx-Engels Reader (works by Karl Marx and Friedrich Engels): who wrote it, …"
  */
-export function workDetailsQuestion(title, found, kind = '') {
+export function workDetailsQuestion(title, found) {
   const authors = (found.authors || []).filter(name => plain(name));
   const book = searchTitle(found);
   const names = authors.length > 1 ? `works by ${fewNames(authors)}` : authors.length ? `by ${authors[0]}` : '';
   // "Lives II (Plutarch's Lives, volume 2), by Plutarch": no second bracket straight after the first.
   const by = !names ? '' : book.endsWith(')') ? `, ${names}` : ` (${names})`;
-  return `'${plain(title)}', printed in ${book}${by}: who wrote it, in what language, under what original title, and what is its original date? ${dateAsked(kind)}`;
+  return `'${plain(title)}', printed in ${book}${by}: who wrote it, in what language, under what original title, and what is its original date? ${DATE_ASKED}`;
 }
 
 /**

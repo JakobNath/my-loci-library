@@ -1,114 +1,53 @@
 // What sits by an original-date box on every screen that has one: the
-// working-date rule as one line, with "Which date?" opening the whole rule;
-// the optional kind-of-work chips; "Revised later?" for a work's final
-// edition and the text a book prints; and a "Search the web" link that opens
-// the browser on a question about the date (PLAN.md, "Original dates"). The
-// browser does the search; the app sends nothing anywhere.
+// working-date rule as one line, with "Unusual case?" opening the cases it does
+// not settle by itself, each with an example; "Revised later?" for a work's
+// final edition and the text a book prints; and a "Search the web" link that
+// opens the browser on a question about the date (PLAN.md, "Original dates").
+// The browser does the search; the app sends nothing anywhere.
 
 import { escapeHtml } from '../core/html.js';
 import { webSearchUrl } from '../core/date-search.js';
 import { revisionProblem } from '../core/dating.js';
 import { helpHtml } from './field-help.js';
 
-// The working-date rule in one line, shown above the date box.
-export const WORKING_DATE_RULE = 'The first time it appeared: first published, or written if it was not printed in the author\'s lifetime.';
+// The working-date rule (PLAN.md, "Which date is the working date") in one line, above every date box.
+const WORKING_DATE_RULE = 'When it first came out. If it was never printed in the author\'s lifetime, when it was written.';
 
-// The whole rule, as PLAN.md "Which date is the working date" gives it, opened by "Which date?".
-export const DATE_RULES = [
-  { work: 'Printed in the author\'s lifetime', date: 'its first publication', example: 'Pride and Prejudice, 1813' },
-  { work: 'Published in parts over several years', date: 'the range of its first edition', example: 'Grimm\'s tales, 1812–15' },
-  { work: 'Revised by the author afterwards', date: 'the first edition; the final edition goes in "Revised later?"', example: 'Calvin\'s Institutes, 1536; rev. 1559' },
-  { work: 'Written before printing, or first printed after the author died', date: 'when it was written', example: 'Augustine\'s Confessions, c. 397–400' },
-  { work: 'A letter', date: 'the date on it', example: '' },
-  { work: 'A speech, sermon or lecture', date: 'when it was delivered', example: '' },
-  { work: 'A play', date: 'its first performance where known, otherwise when it was written', example: 'Oedipus the King, c. 429 BC' },
-  { work: 'A poem', date: 'as any other work: first publication, or when it was written', example: 'The Raven, 1845' },
+// The cases the line leaves open: the date to use, and a work with that date as it would be typed
+// (after: what follows it in the example).
+export const UNUSUAL_CASES = [
+  { work: 'First printed after the author died', date: 'When it was written.', title: 'Sanditon', typed: '1817', after: ', not 1925' },
+  { work: 'Came out in parts', date: 'The years of its first edition, from the first part to the last.', title: 'Grimm\'s tales', typed: '1812–15' },
+  { work: 'Rewritten later', date: 'The first version. The final one goes in "Revised later?".', title: 'Calvin\'s Institutes', typed: '1536', after: ', revised 1559' },
+  { work: 'A speech or sermon', date: 'When it was given.', title: 'Luther\'s Invocavit Sermons', typed: '1522' },
+  { work: 'A play', date: 'When it was first performed, or when it was written if nobody knows.', title: 'Oedipus the King', typed: 'c. 429 BC' },
+  { work: 'A letter', date: 'The date on it.', title: 'Bonhoeffer\'s letters from prison', typed: '1943–45', after: ', not 1951' },
+  { work: 'Ancient or medieval', date: 'When it was written, as scholars date it.', title: 'Augustine\'s Confessions', typed: 'c. 397–400' },
+  { work: 'Nobody knows exactly', date: 'A range of years or a century is enough.', title: 'The Iliad', typed: '8th c. BC' },
 ];
 
-// The kinds of work a person may choose beside a date box; none is chosen to
-// start, and nothing needs one. A choice shows its rule, narrows the search
-// question (core/date-search.js, by key), and saves the dating's kind. A book
-// or a poem saves none, since either first publication or writing may be its
-// date (docs/decisions/screens.md, 15 November 2026).
-export const WORK_KINDS = [
-  { key: 'book', label: 'Book or essay', rule: 'First published, or when written if it was not printed in the author\'s lifetime.', dating: null },
-  { key: 'letter', label: 'Letter', rule: 'The date on the letter.', dating: 'composed' },
-  { key: 'speech', label: 'Speech or sermon', rule: 'When it was delivered.', dating: 'delivered' },
-  { key: 'play', label: 'Play', rule: 'Its first performance where known, otherwise when it was written.', dating: 'first performed' },
-  { key: 'poem', label: 'Poem', rule: 'First published, or when written if it was not printed in the author\'s lifetime.', dating: null },
-  { key: 'ancient', label: 'Ancient or medieval', rule: 'When it was written, as scholars date it: c. 397–400, early 2nd c.', dating: 'composed' },
-];
-
-const kindOf = key => WORK_KINDS.find(kind => kind.key === key) || null;
-
-/**
- * The dating kind a chosen kind of work saves: undefined when none was
- * chosen (the dating keeps the kind it had), else its kind or null.
- * @param {string} key a WORK_KINDS key, or '' for none chosen
- */
-export function datingKindOf(key) {
-  const kind = kindOf(key);
-  return kind ? kind.dating : undefined;
-}
-
-/**
- * The kind of work an existing dating's kind stands for, so its chip is lit:
- * only when one kind saves it ("delivered" is a speech; "composed" may be a
- * letter or an ancient work, so no chip is lit).
- */
-export function kindForDating(datingKind) {
-  const matches = WORK_KINDS.filter(kind => kind.dating && kind.dating === datingKind);
-  return matches.length === 1 ? matches[0].key : '';
-}
-
-/** The rule line above a date box, with "Which date?" folding out the whole rule. */
+/** The rule line above a date box, with "Unusual case?" folding out the rest. */
 export function dateRuleHtml() {
-  const rows = DATE_RULES.map(rule => `<li>${escapeHtml(`${rule.work}: ${rule.date}${rule.example ? ` (${rule.example})` : ''}.`)}</li>`).join('');
+  const casesHtml = UNUSUAL_CASES.map(item => `<li><strong>${escapeHtml(item.work)}</strong><span>${escapeHtml(item.date)}</span>`
+    + `<small><cite>${escapeHtml(item.title)}</cite>: ${escapeHtml(item.typed + (item.after || ''))}</small></li>`).join('');
   return `<div class="date-rule"><p class="preview">${escapeHtml(WORKING_DATE_RULE)}</p>`
-    + `<details class="date-rules"><summary>Which date?</summary><ul class="preview">${rows}</ul></details></div>`;
+    + `<details class="unusual"><summary>Unusual case?</summary><ul>${casesHtml}</ul></details></div>`;
 }
 
 /**
- * The kind-of-work chips under a date box, and the chosen kind's rule.
- * @param {string} chosen a WORK_KINDS key, or '' for none
- * @param {string} action the data-action the screen handles ("date-kind", or "card-kind" on a card)
+ * The line under a date box for a date later than the author's death
+ * (core/people.js, laterPrintingNote), kept hidden while there is nothing to say.
+ * @param {string} note
  */
-export function kindChipsHtml(chosen, action = 'date-kind') {
-  const chips = WORK_KINDS.map(kind => `<button type="button" class="chip${kind.key === chosen ? ' is-on' : ''}" data-action="${action}" data-value="${kind.key}" aria-pressed="${kind.key === chosen}">${escapeHtml(kind.label)}</button>`).join('');
-  const rule = kindOf(chosen);
-  return `<div class="field date-kinds" data-kind="${escapeHtml(chosen)}" data-start="${escapeHtml(chosen)}"><span class="preview">What kind of work? (optional)</span><div class="chips">${chips}</div>`
-    + `<p class="preview" data-kind-rule${rule ? '' : ' hidden'}>${escapeHtml(rule ? rule.rule : '')}</p></div>`;
+export function dateNoteHtml(note) {
+  return `<p class="help-text" data-date-note${note ? '' : ' hidden'}>${escapeHtml(note)}</p>`;
 }
 
-/**
- * A tap on a kind chip, on a screen that is not drawn again for it (Edit book,
- * "Works in this book"): a second tap takes the choice back. The choice is
- * kept on the chips' box (data-kind) for the screen to read when it saves.
- * @param {HTMLElement} button the chip tapped
- * @returns {string} the kind now chosen, or ''
- */
-export function toggleKind(button) {
-  const box = button.closest('.date-kinds');
-  const chosen = box.dataset.kind === button.dataset.value ? '' : button.dataset.value;
-  box.dataset.kind = chosen;
-  for (const chip of box.querySelectorAll('.chip')) {
-    chip.classList.toggle('is-on', chip.dataset.value === chosen);
-    chip.setAttribute('aria-pressed', String(chip.dataset.value === chosen));
-  }
-  const rule = box.querySelector('[data-kind-rule]');
-  rule.textContent = chosen ? kindOf(chosen).rule : '';
-  rule.hidden = !chosen;
-  return chosen;
-}
-
-/**
- * The dating kind the chips in a box now give: undefined when the choice is
- * as it was drawn (the dating keeps its kind), else the kind or null.
- * @param {HTMLElement|null} box the chips' box (.date-kinds)
- */
-export function chosenDatingKind(box) {
-  if (!box || box.dataset.kind === box.dataset.start) return undefined;
-  return datingKindOf(box.dataset.kind) || null;
+/** Change that line as the date is typed. @param {HTMLElement} area the step or card the box is in */
+export function showDateNote(area, note) {
+  const line = area.querySelector('[data-date-note]');
+  line.textContent = note;
+  line.hidden = !note;
 }
 
 /**

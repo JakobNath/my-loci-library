@@ -408,6 +408,22 @@ export const tests = [
     },
   },
   {
+    name: 'Wikidata says when each author died, for a date typed later than that; an unknown death gives none',
+    fn() {
+      same(worksFromWikidata(JSON.parse(wikidata.austen.answer), wikidata.austen.titles).get('Pride and Prejudice').deaths, [{ name: 'Jane Austen', died: 1817 }]);
+      const row = (author, died) => ({ work: { value: 'http://www.wikidata.org/entity/Q1' }, title: { value: 'Capital' }, authorName: { value: author },
+        time: { value: '1867-01-01T00:00:00Z' }, precision: { value: '9' }, ...(died ? { died: { value: died } } : {}) });
+      const read = (...rows) => worksFromWikidata({ results: { bindings: rows } }, ['Capital']).get('Capital');
+      same(read(row('Karl Marx', '1883-03-14T00:00:00Z'), row('Friedrich Engels', '1895-08-05T00:00:00Z')).deaths,
+        [{ name: 'Karl Marx', died: 1883 }, { name: 'Friedrich Engels', died: 1895 }]);
+      same(read(row('Plato', '-0348-01-01T00:00:00Z'), row('Plato', '-0347-01-01T00:00:00Z')).deaths, [{ name: 'Plato', died: -347 }], 'of two dates given, the later');
+      same(read(row('Karl Marx')).deaths, []);
+      // Wikidata writes "died, but when is not known" as an address, not a date.
+      const unknown = read(row('Karl Marx', 'http://www.wikidata.org/.well-known/genid/8f2a'));
+      same([unknown.deaths, unknown.posthumous], [[], false], 'not the year 0, which would make every work posthumous');
+    },
+  },
+  {
     name: "Wikidata gives each original title's language, and marks a date after the author's death as posthumous",
     fn() {
       equal(worksFromWikidata(JSON.parse(wikidata.plato.answer), wikidata.plato.titles).get('Phaedo').originalLanguage, 'Greek');

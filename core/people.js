@@ -6,11 +6,13 @@
 // make clear in their right place; what the records get wrong without a trace
 // is left for "Fix details" (docs/decisions/book-data.md, "People in lookups").
 // Then adding asks a person: who translated and edited it, and the language
-// of the book itself (the last two functions).
+// of the book itself; and it says when a date typed for a work is later than
+// its author's death.
 
 import { normalizeForSearch } from './search.js';
 import { latin, nameInLatin, samePerson, tidy } from './lookup.js';
 import { typedNames } from './contents.js';
+import { parseDating, formatYear } from './dating.js';
 
 // A publisher's name without the words every publisher has: "Vandenhoeck & Ruprecht." is "vandenhoeck ruprecht".
 const COMPANY_WORDS = new Set(['and', 'verlag', 'verlage', 'press', 'publishing', 'publishers', 'house', 'inc', 'ltd', 'co', 'gmbh', 'books']);
@@ -167,4 +169,32 @@ export function editionLanguages({ typed, found, original, isTranslated }) {
   if (named.length) return named;
   if (found.length) return found;
   return !isTranslated && tidy(original) ? [tidy(original)] : [];
+}
+
+// Printing began in Europe in the 1450s: no earlier date can be a later printing's.
+const FIRST_PRINTING_YEAR = 1450;
+
+/**
+ * What to say beside a date typed for a work when it is later than the
+ * author's death, since the working date is then when it was written
+ * (PLAN.md, "Which date is the working date"). A date is a later printing's only
+ * when every author had died, so of several authors the last to die is named,
+ * and nothing is said unless each one's death is known. It is a hint: a
+ * date is never refused for it.
+ * @param {string} dateText as typed
+ * @param {string[]} authors the work's authors, as typed
+ * @param {{ name: string, died: number }[]} deaths what the lookups know (BC years negative)
+ * @returns {string} "Jane Austen died in 1817, so 1925 is a later printing. When was it written?", or ''
+ */
+export function laterPrintingNote(dateText, authors, deaths) {
+  const read = parseDating(dateText);
+  if (!read.ok || read.dating.earliest === null || read.dating.earliest < FIRST_PRINTING_YEAR || !authors.length) return '';
+  const known = authors.map(name => ({ name, death: deaths.find(death => samePerson(death.name, name)) }));
+  if (known.some(({ death }) => !death)) return '';
+  const last = known.reduce((a, b) => (b.death.died > a.death.died ? b : a));
+  const { died } = last.death;
+  if (read.dating.earliest <= died) return '';
+  // "AD 17": a year of the first centuries alone does not look like one.
+  const year = died > 0 && died < 1000 ? `AD ${died}` : formatYear(died);
+  return `${last.name} died in ${year}, so ${read.dating.text} is a later printing. When was it written?`;
 }

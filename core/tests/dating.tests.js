@@ -210,20 +210,6 @@ export const tests = [
     },
   },
   {
-    name: 'a kind of work narrows the date question to its own rule',
-    fn() {
-      equal(workDateQuestion('Oedipus the King', ['Sophocles'], 'play'),
-        'When was the play Oedipus the King by Sophocles first performed? Give one date: its first performance, or when it was written if that is not known.');
-      equal(workDateQuestion('Letter to Annenkov', ['Karl Marx'], 'letter'), 'What is the date of the letter Letter to Annenkov by Karl Marx? Give one date: the date on the letter.');
-      equal(workDateQuestion('Speech at the Graveside of Karl Marx', ['Friedrich Engels'], 'speech'),
-        'When was Speech at the Graveside of Karl Marx by Friedrich Engels delivered? Give one date: when it was delivered.');
-      equal(workDateQuestion('Didache', [], 'ancient'), 'When was the Didache written? Give one date or range of years: when it was written, as scholars date it.');
-      ok(workDateQuestion('The Raven', ['Edgar Allan Poe'], 'poem').startsWith('When was the poem The Raven by Edgar Allan Poe first published? Give one date'));
-      ok(workDateQuestion('Pride and Prejudice', ['Jane Austen'], 'book').endsWith('also give the year of the final edition.'));
-      equal(workDateQuestion('Pride and Prejudice', ['Jane Austen'], ''), workDateQuestion('Pride and Prejudice', ['Jane Austen']), 'no kind: the whole rule');
-    },
-  },
-  {
     name: 'a card in a collection asks one question for its author, language, original title and date, without assuming the author',
     fn() {
       const reader = { title: 'The Marx-Engels Reader', authors: ['Karl Marx', 'Friedrich Engels'] };
@@ -231,7 +217,7 @@ export const tests = [
         `'The Condition of the Working Class in England', printed in The Marx-Engels Reader (works by Karl Marx and Friedrich Engels): who wrote it, in what language, under what original title, and what is its original date? Give one date: the year it was first published if that was in the author's lifetime, otherwise when it was written. For a letter give its date, for a speech or sermon when it was delivered, for a play its first performance. If the author later revised it, also give the year of the final edition.`);
       ok(workDetailsQuestion('Themistocles', { title: 'Lives II', set: "Plutarch's Lives", volume: '2', authors: ['Plutarch'] })
         .startsWith("'Themistocles', printed in Lives II (Plutarch's Lives, volume 2), by Plutarch: who wrote it"), 'no brackets after brackets');
-      ok(workDetailsQuestion('Antigone', { title: 'Greek Tragedies', authors: [] }, 'play').endsWith('Give one date: its first performance, or when it was written if that is not known.'));
+      ok(workDetailsQuestion('Antigone', { title: 'Greek Tragedies', authors: [] }).includes('for a play its first performance'), 'one question for every kind of work');
     },
   },
   {

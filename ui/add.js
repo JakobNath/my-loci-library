@@ -1,11 +1,12 @@
 // Batch add (PLAN.md, "Batch add"), one question per screen. Scan a barcode,
-// type an ISBN (a USB scanner types it too) or type a title; then, step by
-// step: is this the book, its title page and copyright page (publisher, year,
-// first printing, ISBNs, series, set, pages), is it a collection (when a record lists contents),
-// is it the same work as one we have, when was it written, its original
-// language (for a collection, then a card per work: ui/add-works.js),
-// category and tags, the translation, the cover, the spine and height, the
-// binding, where it goes, this copy, and "Check before saving"
+// type an ISBN (a USB scanner types it too), type a title or enter the book by
+// hand; then, step by step: is this the book (by hand, what its title page
+// says), its title page and copyright page (publisher, year, first printing,
+// ISBNs, series, set, pages), is it a collection (when a record lists
+// contents), is it the same work as one we have, when did it first come out,
+// its original language (for a collection, then a card per work:
+// ui/add-works.js), category and tags, the translation, the cover, the spine
+// and height, the binding, where it goes, this copy, and "Check before saving"
 // (ui/add-check.js). Every field wanted is filled from a source and shown,
 // or asked: a must field left empty keeps its step open until it is filled
 // or answered "Don't know" (core/add-check.js). Steps with nothing to ask are
@@ -18,7 +19,7 @@ import { isbn13, isBookBarcode, recordsFromForm, anotherCopy, volumesFromLines, 
 import { editionsWithIsbn, suggestWorks, sameWikidataWorks } from '../core/matching.js';
 import { emptyFound, suggestOriginalDates } from '../core/lookup.js';
 import { mergeFound, withLibraryContents, withLibraryAuthors, isYearTooEarly, categoriesFromSubjects, startingBookLanguages, bookLanguageChoices, loebStyleTitle } from '../core/book-data.js';
-import { tidyPeople, authorName, contributorsFromSteps, editionLanguages, possibleEditors } from '../core/people.js';
+import { tidyPeople, authorName, contributorsFromSteps, editionLanguages, possibleEditors, laterPrintingNote } from '../core/people.js';
 import { isBible } from '../core/bible.js';
 import { keyBetween } from '../core/shelf-order.js';
 import { parseDating, formatYearRange, workingDating, revisionProblem } from '../core/dating.js';
@@ -35,9 +36,9 @@ import { parseContentsLines, typedNames } from '../core/contents.js';
 import { normalizeForSearch } from '../core/search.js';
 import { toggleHelp } from './field-help.js';
 import { workDateQuestion, workDetailsQuestion, contentsQuestion, searchTitle, searchableTitle } from '../core/date-search.js';
-import { dateRuleHtml, searchLinkHtml, refreshSearchLink, kindChipsHtml, datingKindOf, revisedHtml, useVersionChip } from './date-help.js';
+import { dateRuleHtml, searchLinkHtml, refreshSearchLink, revisedHtml, useVersionChip, dateNoteHtml, showDateNote } from './date-help.js';
 import { mustMissing, checkRows, cardAnswered } from '../core/add-check.js';
-import { cardsFromLines, contentsFromCards, workDetailsFromCards, fillUndatedCards, worksStepHtml, readCards, cardAction, redrawCard, showCount, showCardPreview } from './add-works.js';
+import { cardsFromLines, contentsFromCards, workDetailsFromCards, fillUndatedCards, fillAuthorlessCards, answerRestUnknown, worksStepHtml, readCards, cardAction, redrawCard, showCount, showCardPreview } from './add-works.js';
 import { checkStepHtml, nudgeHtml } from './add-check.js';
 import { attr, fieldHtml, choiceHtml, isEnglish, languageStepHtml, subjectsStepHtml, translationStepHtml, workTranslatorsStepHtml, copyStepHtml, readQuestions, translatorsReadAs } from './add-questions.js';
 import { editionStepHtml, readEditionStep, editionStepProblems } from './add-edition.js';
@@ -87,7 +88,7 @@ export function render(container, state, actions) {
         <button class="btn" type="submit">Look up</button></form>
       <p class="preview" data-shelf></p>
       <div data-set></div>
-      <p class="preview" data-other-ways><a class="link" href="#/new">Enter a book by hand instead</a>
+      <p class="preview" data-other-ways><button type="button" class="link" data-action="by-hand">Enter a book by hand instead</button>
         · <button type="button" class="link" data-action="start-set">Add a set of volumes</button></p>
       <div id="added"></div>
     </div>
@@ -265,10 +266,9 @@ export function render(container, state, actions) {
     book = {
       found: full,
       problem, work: null, workId: null, dating: '', datingNote: '', dateUnknown: false,
-      datingKind: '', // the kind of work chosen beside the date box, if any (ui/date-help.js)
       revised: '', version: '', // a revised work's final edition, and which text this book prints (format 7)
       variousTranslators: false, // "Various translators" chosen on the translation step
-      allDate: '', // "All written about the same time?" above a collection's cards
+      allAuthor: '', allDate: '', // the one author, or date, for every work without one, above a collection's cards
       // What only a person knows, asked by the steps in ui/add-questions.js.
       language: full.originalLanguage || last.language, originalTitle: full.originalTitle || '', category: last.category, tags: [...last.tags],
       translator: translators.join('; '), hasTranslator: translators.length > 0,
@@ -284,7 +284,8 @@ export function render(container, state, actions) {
       contents: null, // the accepted contents, one work per line
       severalChosen: false, // "Yes, and it holds several works", when no source listed them
       wikidata: new Map(), wikidataAsked: '', wikidataAnswered: '', wikidataProblem: { key: '', message: '' }, // what Wikidata says about the works, by title
-      fixing: !found.source, // not found online: the details are asked for at once
+      fixing: !found.source, // not found online, or entered by hand: the details are asked for at once
+      byHand: !found.source && !found.isbn, // nothing was looked up, so nothing is said to be missing online
       publisherRows: null, // the publisher and place boxes, once the copyright page step has been seen
       otherIsbnsText: '', editionProblems: [], // other ISBNs as typed; what to correct before leaving that step
       cards: null, // a collection's works, one card each (ui/add-works.js), once the contents step is left
@@ -309,10 +310,10 @@ export function render(container, state, actions) {
     }
     book.works = suggestWorks(book.found.title, book.found.authors, state.library);
     const current = book;
-    Promise.resolve(workLookup).then(work => { if (book === current) { book.work = work; if (['date', 'language'].includes(book.step)) drawStep(); } });
+    Promise.resolve(workLookup).then(work => { if (book === current) { book.work = work; if (['date', 'language'].includes(book.step)) drawAgain(); } });
     checkCover(current);
     // Asked once the work is in (it already is after an ISBN lookup), so its author's Wikidata ID goes with the question.
-    if (!book.knownSet && full.title && full.authors[0]) Promise.resolve(workLookup).then(() => askWikidata(current, [full.title], full.authors[0]));
+    Promise.resolve(workLookup).then(() => { if (book === current) askAboutBook(); });
     goTo(steps()[0]);
   }
 
@@ -454,6 +455,8 @@ export function render(container, state, actions) {
 
   function goTo(step) {
     book.step = step;
+    // What was typed by hand is shown in its boxes again, not as a book found.
+    if (step === 'book' && book.byHand) book.fixing = true;
     book.nudged = '';
     hideScanArea();
     stepArea.hidden = false;
@@ -497,6 +500,12 @@ export function render(container, state, actions) {
     return `<div class="step-nav"><button type="button" class="btn" data-action="back">${escapeHtml(label)}</button></div>`;
   }
 
+  // The step drawn again because an answer came in, with what is being typed kept.
+  function drawAgain() {
+    readFields();
+    drawStep();
+  }
+
   function drawStep() {
     const draw = {
       book: bookStep, volume: () => (book.knownSet ? knownVolumeStep() : volumeStepHtml(book, setInfo)), edition: () => editionStepHtml(book), contents: contentsStep, work: workStep, date: dateStep,
@@ -513,9 +522,10 @@ export function render(container, state, actions) {
       // Typing on a card: its date read back, and its tick and the count kept up to date.
       const card = event.target.closest('[data-card]');
       if (card) {
-        if (event.target.name === 'cardDate') showCardPreview(event.target);
+        const index = Number(card.dataset.card);
         readCards(book, stepArea);
-        showCount(stepArea, book, Number(card.dataset.card));
+        showCount(stepArea, book, index);
+        if (['cardDate', 'cardAuthor'].includes(event.target.name)) showCardPreview(stepArea, book, index, authorDeaths());
         if (['cardTitle', 'cardAuthor'].includes(event.target.name)) wikidataAgainShown();
       }
     };
@@ -548,10 +558,14 @@ export function render(container, state, actions) {
       // A book no record lists the works of can say here that it holds several, so the contents step follows.
       const severalHtml = book.contentsOffered ? ''
         : `<label class="toggle"><input type="checkbox" name="several"${book.severalChosen ? ' checked' : ''}> This book holds several works (an anthology)</label>`;
-      return `<h2 class="step-title">${escapeHtml(found.source ? 'Fix the details' : 'Not found online')}</h2>
-        <p class="step-hint">${escapeHtml(found.source ? 'Correct anything that is wrong.' : `${book.problem || 'Neither Open Library nor Google Books knows this book.'} Type what is on the title page.`)}</p>
+      const title = found.source ? 'Fix the details' : book.byHand ? 'Enter the book by hand' : 'Not found online';
+      const hint = found.source ? 'Correct anything that is wrong.'
+        : book.byHand ? 'Type what is on the title page. The next steps ask for the rest, one question at a time.'
+          : `${book.problem || 'Neither Open Library nor Google Books knows this book.'} Type what is on the title page.`;
+      return `<h2 class="step-title">${escapeHtml(title)}</h2>
+        <p class="step-hint">${escapeHtml(hint)}</p>
         <form class="form">${fieldHtml('Title', 'title', found.title, { missing: !found.title })}${fieldHtml('Subtitle', 'subtitle', found.subtitle)}
-          ${fieldHtml('Authors (separate with ;)', 'authors', found.authors.join('; '), { missing: !found.authors.length })}
+          ${fieldHtml('Authors (separate with ;)', 'authors', found.authors.join('; '), { missing: !found.authors.length, suggest: 'authors', separator: ';' })}
           ${fieldHtml('Editors (separate with ;)', 'editors', book.editors)}
           ${fieldHtml('Translators (separate with ;)', 'translator', book.translator)}
           ${severalHtml}
@@ -605,7 +619,7 @@ export function render(container, state, actions) {
     current.wikidataProblem = { key: '', message: '' };
     const answered = text => {
       if (book !== current) return;
-      if (book.step === 'date') drawStep();
+      if (book.step === 'date') drawAgain();
       const note = book.step === 'works' && stepArea.querySelector('[data-wikidata-arrived]');
       if (note) { note.hidden = false; if (text) note.textContent = text; }
     };
@@ -622,6 +636,11 @@ export function render(container, state, actions) {
       current.wikidataProblem = { key, message: error.message };
       answered(error.message);
     });
+  }
+  // One work is asked about by its title and author, once both are known: when the book is found, or typed.
+  // A known set's list gives its works' dates itself.
+  function askAboutBook() {
+    if (!book.knownSet && book.found.title && book.found.authors[0]) askWikidata(book, [book.found.title], book.found.authors[0]);
   }
   const wikidataKey = (titles, author) => `${[].concat(author).join(', ')}|${titles.join('|')}`;
 
@@ -642,8 +661,14 @@ export function render(container, state, actions) {
     const missing = new Set(book.nudged === 'works' ? cards.map((card, i) => (cardAnswered(card) || card.unknown ? -1 : i)).filter(i => i >= 0) : []);
     return {
       wikidataOf, listDateOf, bookAuthors: bookAuthors(), missing, nudged: book.nudged === 'works', wikidataHtml: wikidataLineHtml(cards), sameHtml: book.knownVolume ? '' : sameWorksHtml(cards),
-      found: { ...book.found, authors: bookAuthors() }, lifetime: authorLifetime(),
+      found: { ...book.found, authors: bookAuthors() }, lifetime: authorLifetime(), deaths: authorDeaths(),
     };
+  }
+
+  // When the authors died, as far as Wikidata and Open Library have said, for a date typed later than that.
+  function authorDeaths() {
+    const author = book.work && book.work.author;
+    return [...[...book.wikidata.values()].flatMap(work => work.deaths), ...(author && author.died !== null ? [{ name: author.name, died: author.died }] : [])];
   }
 
   // The one author's lifetime, when Open Library knows it, offered for every work of a collection
@@ -691,12 +716,12 @@ export function render(container, state, actions) {
     if (button) button.hidden = !wikidataChanged(book.cards);
   }
 
-  // A card's search link, pointed at its title as typed now and the kind of work chosen.
+  // A card's search link, pointed at its title as typed now.
   function refreshCardSearch(link) {
     readCards(book, stepArea);
     const card = book.cards[Number(link.closest('[data-card]').dataset.card)];
     if (!card) return;
-    refreshSearchLink(link, workDetailsQuestion(card.title, { ...book.found, authors: bookAuthors() }, card.kind));
+    refreshSearchLink(link, workDetailsQuestion(card.title, { ...book.found, authors: bookAuthors() }));
   }
 
   // The date of a work already held that a single book was joined to ("Same work?"), for the check.
@@ -810,14 +835,13 @@ export function render(container, state, actions) {
     const posthumousHtml = known && known.date && known.posthumous
       ? `<p class="step-hint">${escapeHtml(`Wikidata: first printed ${known.date}, after the author died. The working date is when it was written.`)}</p>` : '';
     const problemHtml = (problem ? `<p class="step-hint">${escapeHtml(problem)} <button type="button" class="chip" data-action="wikidata-retry">Try again</button></p>` : '') + posthumousHtml;
-    return `<h2 class="step-title">When was this work written?</h2>
-      <p class="step-hint">${escapeHtml(`When the work itself was first written or published, not ${year}. Tap a suggestion or type a date.`)}</p>
+    return `<h2 class="step-title">When did this work first come out?</h2>
+      <p class="step-hint">${escapeHtml(`The work's own date, not ${year}. Tap a suggestion or type a date.`)}</p>
       ${dateRuleHtml()}
       <div class="choices">${suggestionsHtml}</div>${waitingHtml}${problemHtml}
       <form class="form"><label class="field">Or type a date<input name="dating" value="${attr(book.dating)}" placeholder="c. 397, 1530–59, early 2nd c." autocomplete="off"></label>
-        <p class="preview" data-preview></p>
-        <p class="search-line">${searchLinkHtml(workDateQuestion(searchTitle(book.found), book.found.authors, book.datingKind))}</p>
-        ${kindChipsHtml(book.datingKind)}
+        <p class="preview" data-preview></p>${dateNoteHtml('')}
+        <p class="search-line">${searchLinkHtml(workDateQuestion(searchTitle(book.found), book.found.authors))}</p>
         ${revisedHtml({ first: book.dating, revised: book.revised, version: book.version })}
         <div class="step-nav"><button type="button" class="btn" data-action="back">Back</button><button type="button" class="btn" data-action="unknown">Don't know</button>
           <button class="btn btn-primary btn-big" type="submit">Next</button></div></form>`;
@@ -841,6 +865,7 @@ export function render(container, state, actions) {
     const read = parseDating(input.value);
     stepArea.querySelector('[data-preview]').textContent = !input.value.trim() ? '' : read.ok
       ? `Read as ${formatYearRange(read.dating.earliest, read.dating.latest)} (${read.dating.certainty})` : read.problem;
+    showDateNote(stepArea, laterPrintingNote(input.value, book.found.authors, authorDeaths()));
   }
 
   // 4. The cover.
@@ -856,7 +881,7 @@ export function render(container, state, actions) {
       return `<h2 class="step-title">Use this cover?</h2><p class="step-hint">Found on Open Library. Check it matches the book in your hand.</p><div class="found"><img class="step-cover is-large" src="${attr(cover.preview)}" alt=""></div>
         <div class="choices">${choiceHtml('next', 'Yes, use it')}${photoButtonHtml('No, take my own photo')}</div>${backHtml()}`;
     }
-    return `<h2 class="step-title">No cover found online</h2>
+    return `<h2 class="step-title">${escapeHtml(book.byHand ? 'Add a cover photo?' : 'No cover found online')}</h2>
       <p class="step-hint">${escapeHtml(cover.tooSmall ? 'The one online is too small to look sharp.' : 'Take a photo of the front, so the book has its own cover.')}</p>
       <div class="choices">${photoButtonHtml('Take a photo of the cover')}${choiceHtml('next', 'Skip', 'A plain drawn cover is shown instead')}</div>${backHtml()}`;
   }
@@ -929,7 +954,7 @@ export function render(container, state, actions) {
     }
     if (book.step === 'spine') book.heightCm = (value('heightCm') || '').trim();
     if (book.step === 'works') {
-      book.allDate = (value('allDate') || '').trim();
+      for (const name of ['allAuthor', 'allDate']) book[name] = (value(name) || '').trim();
       readCards(book, stepArea);
       // The lines saved and read by the later steps (each translator) follow the cards as corrected.
       book.contents = contentsFromCards(book.cards);
@@ -940,6 +965,13 @@ export function render(container, state, actions) {
       if (typed.length) book.location = typed;
     }
     readQuestions(book, stepArea);
+  }
+
+  // "One author for every work without one": given to the cards; true when any took it.
+  function useAuthorForAll() {
+    const filled = book.allAuthor ? fillAuthorlessCards(book.cards, book.allAuthor) : 0;
+    if (filled) book.allAuthor = '';
+    return filled > 0;
   }
 
   function answer(action, value) {
@@ -959,6 +991,8 @@ export function render(container, state, actions) {
       // A final edition that cannot be read, or has no first date, keeps the step open with its problem shown.
       if (book.step === 'date' && revisionProblem(book.dating, book.revised)) return drawStep();
       if (book.step === 'works' && book.cards.some(card => revisionProblem(card.date, card.revised))) return drawStep();
+      // An author typed above the cards but not yet used is given to them first, and shown there.
+      if (book.step === 'works' && useAuthorForAll()) return drawStep();
       if (book.step === 'contents') {
         book.contents = book.contentsText.trim() || null;
         // Each work gets its card, keeping what was already answered on it.
@@ -967,7 +1001,8 @@ export function render(container, state, actions) {
         if (book.cards) followLoebTitle(book.cards.map(card => card.title));
       }
       if (book.step === 'works') followLoebTitle(book.cards.map(card => card.title));
-      book.fixing = false;
+      if (book.step === 'book' && !book.severalChosen && !book.contentsOffered) askAboutBook();
+      if (!book.byHand) book.fixing = false;
       return next();
     }
     if (action === 'volume') { chooseVolume(value); return next(); }
@@ -982,11 +1017,7 @@ export function render(container, state, actions) {
       for (const field of mustMissing(book, book.step, about())) book.unknown.add(field.name);
       return next();
     }
-    // The cards: every work still unanswered (and without a date that cannot be read) is "Don't know".
-    if (action === 'cards-unknown') {
-      for (const card of book.cards) if (!cardAnswered(card) && !card.date) card.unknown = true;
-      return next();
-    }
+    if (action === 'cards-unknown') { answerRestUnknown(book.cards); return next(); }
     // Each card without a date gets Wikidata's, as if typed; never one printed after the author died.
     if (action === 'wikidata-dates') {
       for (const card of book.cards) {
@@ -1001,16 +1032,14 @@ export function render(container, state, actions) {
       if (date && parseDating(date).ok) fillUndatedCards(book.cards, date);
       return drawStep();
     }
-    // A kind of work beside the date box: its rule shown, the search narrowed, the kind saved; a second tap takes it back.
-    if (action === 'date-kind') { book.datingKind = book.datingKind === value ? '' : value; return drawStep(); }
+    if (action === 'cards-all-author') { useAuthorForAll(); return drawStep(); }
     if (action === 'wikidata-again') {
       const question = wikidataQuestion(book.cards);
       askWikidata(book, question.titles, question.authors);
       return drawStep();
     }
     if (action === 'wikidata-retry') {
-      // The date step's "Try again": the single work, asked as when the book was found.
-      if (book.found.title && book.found.authors[0]) askWikidata(book, [book.found.title], book.found.authors[0]);
+      askAboutBook(); // the date step's "Try again"
       return drawStep();
     }
     if (action === 'works-refresh') return drawStep();
@@ -1130,7 +1159,7 @@ export function render(container, state, actions) {
       setRecord: setRecordFor(found.set),
       work: {
         title: '', originalTitle: isEnglish(book.language) || book.contents !== null ? '' : book.originalTitle, originalLanguage: book.language, category: book.category, tags: book.tags,
-        datings: [{ text: book.dating, note: book.datingNote, kind: datingKindOf(book.datingKind) || null, working: true }],
+        datings: [{ text: book.dating, note: book.datingNote, working: true }],
         revised: book.revised,
       },
       copy: {
@@ -1337,7 +1366,8 @@ export function render(container, state, actions) {
   scanArea.onclick = event => {
     const button = event.target.closest('[data-action]');
     const action = button ? button.dataset.action : '';
-    if (action === 'start-set') showSetForm();
+    if (action === 'by-hand') startBook({}, NO_WORK);
+    else if (action === 'start-set') showSetForm();
     else if (action === 'paste-volumes') showPasteVolumes();
     else if (action === 'finish-set') showFinishSet();
   };

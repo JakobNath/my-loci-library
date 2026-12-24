@@ -182,6 +182,22 @@ function update(record, values, now) {
   return result;
 }
 
+// The people named in a form, as author records: one already in the catalog
+// with that name or name form, or a new one, added to `records` when first named.
+function authorMatcher(authors, records, { newId, now }) {
+  const known = new Map();
+  for (const author of authors) for (const name of [author.name, ...author.otherNames]) known.set(key(name), author.id);
+  const authorIds = names => names.map(name => name.trim()).filter(Boolean).map(name => {
+    if (!known.has(key(name))) {
+      const author = newRecord('author', newId(), now, { name });
+      records.push(author);
+      known.set(key(name), author.id);
+    }
+    return known.get(key(name));
+  });
+  return { known, authorIds };
+}
+
 // Which of a book's works each contents line stands for, when the book is
 // edited. Title and authors together come first, so two works with one title
 // (Sophocles' and Euripides' Electra) stay apart; a line whose author was
@@ -324,17 +340,7 @@ export function recordsFromForm(form, existing, context) {
     }
   }
 
-  // Authors: an existing record with the same name or name form, or a new one.
-  const known = new Map();
-  for (const author of authors) for (const name of [author.name, ...author.otherNames]) known.set(key(name), author.id);
-  const authorIds = names => names.map(name => name.trim()).filter(Boolean).map(name => {
-    if (!known.has(key(name))) {
-      const author = newRecord('author', newId(), now, { name });
-      records.push(author);
-      known.set(key(name), author.id);
-    }
-    return known.get(key(name));
-  });
+  const { known, authorIds } = authorMatcher(authors, records, { newId, now });
 
   // Works: one for a single book, or one per contents line for an anthology.
   const oldWorks = existing ? existing.works : [];
@@ -403,10 +409,10 @@ export function recordsFromForm(form, existing, context) {
       }
       // A new work in a collection takes the language, category and tags asked once for the whole book,
       // and from a known set's list its own original title and language. What was given for this work
-      // alone (its card while adding, form.workDetails) comes first, and so does the kind of dating its card chose.
+      // alone (its card while adding, form.workDetails) comes first.
       // Matched by title and, when the row names one, author: Sappho's and Alcaeus's "Fragments" are two works.
       const own = (form.workDetails || []).find(row => key(row.title) === key(line.title) && (row.author === undefined || key(row.author) === key(line.author || ''))) || {};
-      const reading = line.date ? datingsFromRows([{ text: line.date, working: true, note, kind: own.datingKind || null }]) : { datings: [], problems: [] };
+      const reading = line.date ? datingsFromRows([{ text: line.date, working: true, note }]) : { datings: [], problems: [] };
       // The final revised edition given on the card, beside the first (format 7).
       const revision = own.revised ? withRevision(reading.datings, own.revised, null) : { datings: reading.datings, problems: [] };
       problems.push(...reading.problems, ...revision.problems.map(problem => `${line.title}: ${problem}`));
@@ -588,22 +594,27 @@ export function isBookBarcode(code) {
 
 /**
  * The works of a collection, from the rows of "Works in this book" (PLAN.md,
- * "Book detail page"): each work's title, original title and language, date,
- * category and tags. A box in "same for all" fills that field for every work
- * whose own box was left empty. Only fields that changed are stamped. A work
+ * "Book detail page"): each work's title, author, original title and language,
+ * date, category and tags. A box in "same for all" fills that field for every
+ * work whose own box was left empty; its author leaves out a work answered
+ * "Anonymous". Only fields that changed are stamped, and a dating keeps its
+ * note and kind when another date is typed. A work
  * with several datings (a disputed work) keeps them: its date is changed on its
  * own, in the entry form of a book holding only it. A final revised edition is
  * no second opinion, so a work with one dating and a revision is not disputed.
- * @param {{ id: string, title: string, originalTitle: string, originalLanguage: string, dating: string, kind?: string|null, revised?: string, category: string, tags: string[] }[]} rows
- *   kind: the dating's kind, when a kind of work was chosen (null for one that sets none); left out, the old kind stays;
+ * @param {{ id: string, title: string, author?: string, isAnonymous?: boolean, originalTitle: string, originalLanguage: string, dating: string, revised?: string, category: string, tags: string[] }[]} rows
+ *   author: names separated by ";"; left out, the authors stay as they are;
  *   revised: the final edition's date as typed (empty takes it away); left out, the old revision stays
- * @param {{ originalLanguage: string, category: string, tags: string[] }} same the "same for all" boxes
+ * @param {{ author?: string, originalLanguage: string, category: string, tags: string[] }} same the "same for all" boxes
  * @param {Map<string, object>} works the works, by ID
- * @param {string} now timestamp for the changed fields
- * @returns {{ records: object[], problems: string[] }} the changed works, or what to correct
+ * @param {{ newId: () => string, now: string, authors: object[] }} context authors: every author in the catalog
+ * @returns {{ records: object[], problems: string[] }} the changed works and any new authors, or what to correct
  */
-export function worksFromRows(rows, same, works, now) {
+export function worksFromRows(rows, same, works, { newId, now, authors }) {
   const records = [];
+  const { authorIds } = authorMatcher(authors, records, { newId, now });
+  const nameOf = new Map(authors.map(author => [author.id, author.name]));
+  const sharedAuthor = typedNames(same.author);
   const problems = [];
   for (const row of rows) {
     const work = works.get(row.id);
@@ -617,16 +628,21 @@ export function worksFromRows(rows, same, works, now) {
       category: row.category.trim() || same.category.trim() || null,
       tags: row.tags.length ? row.tags : same.tags,
     };
+    if (row.author !== undefined) {
+      const typed = typedNames(row.author);
+      // The names are compared, not the records they find: two records of one name must not swap on a save.
+      const held = typedNames(work.authors.map(id => nameOf.get(id) || '').join(';'));
+      if (!typed.length && !row.isAnonymous && sharedAuthor.length) values.authors = authorIds(sharedAuthor);
+      else if (typed.map(key).join(';') !== held.map(key).join(';')) values.authors = authorIds(typed);
+    }
     const opinions = opinionsOf(work);
     if (opinions.length <= 1) {
       const current = opinions[0];
       const text = row.dating.trim();
-      // A kind of work chosen beside the box (row.kind) sets the dating's kind; none chosen keeps the old one.
-      const kind = row.kind === undefined ? (current && current.kind) || null : row.kind;
       let first = current ? [current] : [];
       if (!text) first = [];
-      else if (!current || current.text !== text || (current.kind || null) !== kind) {
-        const reading = datingsFromRows([{ text, note: current ? current.note : '', kind, working: true }]);
+      else if (!current || current.text !== text) {
+        const reading = datingsFromRows([{ text, note: current ? current.note : '', kind: current ? current.kind : null, working: true }]);
         if (reading.problems.length) { problems.push(`${title}: ${reading.problems[0]}`); continue; }
         first = reading.datings;
       }

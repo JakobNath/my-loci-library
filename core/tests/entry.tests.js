@@ -26,6 +26,9 @@ function blankForm(values) {
   };
 }
 
+// "Same for all" on "Works in this book", left empty.
+const NOTHING_SHARED = { author: '', originalLanguage: '', category: '', tags: [] };
+
 export const tests = [
   {
     name: 'contents from a known set take each work\'s original title, language and translator; a piece stays inside the book; a changed line is saved as typed',
@@ -432,7 +435,7 @@ export const tests = [
         row(clement, { originalTitle: 'Πρὸς Κορινθίους', category: 'Patristics' }),
         row(disputed, { dating: 'c. 50–70' }),
         row(polycarp, { dating: 'c. 110–140' }),
-      ], { originalLanguage: 'Greek', category: 'Apostolic Fathers', tags: ['Early church'] }, works, '2026-11-12T00:00:00Z');
+      ], { originalLanguage: 'Greek', category: 'Apostolic Fathers', tags: ['Early church'] }, works, context());
       same(result.problems, []);
       const after = new Map(result.records.map(w => [w.id, w]));
       same([after.get(clement.id).originalTitle, after.get(clement.id).category, after.get(clement.id).originalLanguage], ['Πρὸς Κορινθίους', 'Patristics', 'Greek'], 'its own category wins; the language comes from same for all');
@@ -440,30 +443,64 @@ export const tests = [
       equal(after.get(didache.id).datings.length, 2, 'a disputed work keeps both datings');
       same([after.get(polycarp.id).datings[0].earliest, after.get(polycarp.id).category], [110, 'Apostolic Fathers']);
       same(Object.keys(after.get(clement.id).changed).sort(), ['category', 'originalLanguage', 'originalTitle', 'tags'], 'only what changed is stamped');
-      equal(worksFromRows([row(clement, { title: ' ' })], { originalLanguage: '', category: '', tags: [] }, works, 'x').problems.length, 1, 'a work needs a title');
-      equal(worksFromRows([row(polycarp, { dating: 'sometime' })], { originalLanguage: '', category: '', tags: [] }, works, 'x').records.length, 0, 'an unreadable date saves nothing');
+      equal(worksFromRows([row(clement, { title: ' ' })], { originalLanguage: '', category: '', tags: [] }, works, context()).problems.length, 1, 'a work needs a title');
+      equal(worksFromRows([row(polycarp, { dating: 'sometime' })], { originalLanguage: '', category: '', tags: [] }, works, context()).records.length, 0, 'an unreadable date saves nothing');
     },
   },
   {
-    name: 'the kind of work chosen beside a date box is saved as the dating\'s kind, and kept when none is chosen',
+    name: 'a kind already saved on a date is kept when the work is edited, and a new date has none',
     fn() {
-      // While adding: a card chose "Speech or sermon" (ui/date-help.js gives "delivered").
-      const form = blankForm({
-        title: 'The Marx-Engels Reader', contents: 'Friedrich Engels — Speech at the Graveside of Karl Marx — 1883\nKarl Marx — Theses on Feuerbach — 1845',
-        workDetails: [{ title: 'Speech at the Graveside of Karl Marx', author: 'Friedrich Engels', originalLanguage: 'English', originalTitle: '', datingKind: 'delivered' }],
-      });
-      const works = recordsFromForm(form, null, context()).records.filter(record => record.type === 'work');
-      same(works.map(work => work.datings[0].kind), ['delivered', null]);
-      // A single work's date step.
-      const single = blankForm({ title: 'Oedipus the King', work: { title: '', originalTitle: '', originalLanguage: 'Greek', category: '', tags: [], datings: [{ text: 'c. 429 BC', note: '', kind: 'first performed', working: true }] } });
-      equal(recordsFromForm(single, null, context()).records.find(record => record.type === 'work').datings[0].kind, 'first performed');
-      // "Works in this book": a kind chosen with the date unchanged changes the kind; none chosen keeps it.
-      const [speech] = works;
+      const [made] = recordsFromForm(blankForm({ title: 'Reader', contents: 'Friedrich Engels — Speech at the Graveside of Karl Marx — 1883' }), null, context()).records.filter(record => record.type === 'work');
+      equal(made.datings[0].kind, null, 'a new date');
+      // "delivered" was saved by the kind-of-work buttons of versions 1.25 to 1.29.
+      const speech = { ...made, datings: [{ ...made.datings[0], kind: 'delivered' }] };
       const byId = new Map([[speech.id, speech]]);
       const row = values => ({ id: speech.id, title: speech.title, originalTitle: '', originalLanguage: 'English', dating: '1883', category: '', tags: [], ...values });
-      equal(worksFromRows([row({ kind: null })], { originalLanguage: '', category: '', tags: [] }, byId, 'x').records[0].datings[0].kind, null, 'a book or poem sets none');
-      equal(worksFromRows([row({ dating: '1883–84' })], { originalLanguage: '', category: '', tags: [] }, byId, 'x').records[0].datings[0].kind, 'delivered', 'a new date keeps the kind');
-      equal(worksFromRows([row({})], { originalLanguage: '', category: '', tags: [] }, byId, 'x').records.length, 0, 'nothing chosen, nothing changed');
+      equal(worksFromRows([row({ dating: '1883–84' })], NOTHING_SHARED, byId, context()).records[0].datings[0].kind, 'delivered', 'another date typed');
+      equal(worksFromRows([row({ originalLanguage: 'German' })], NOTHING_SHARED, byId, context()).records[0].datings[0].kind, 'delivered', 'another field changed');
+      equal(worksFromRows([row({ originalLanguage: '' })], NOTHING_SHARED, byId, context()).records.length, 0, 'nothing changed');
+    },
+  },
+  {
+    name: 'one author fills every work without one: Sanditon\'s pieces, saved with no author, become Jane Austen\'s in one go',
+    fn() {
+      const first = recordsFromForm(blankForm({ title: 'Emma', authors: ['Jane Austen'] }), null, context());
+      const austen = first.records.find(record => record.type === 'author');
+      const made = recordsFromForm(blankForm({ title: 'Sanditon', contents: 'Sanditon — 1817\nThe Watsons — 1804\nJane Austen: A Memoir\nPrayers' }), null, context());
+      const works = made.records.filter(record => record.type === 'work');
+      same(works.map(work => work.authors), [[], [], [], []], 'the record named no author');
+      const byId = new Map(works.map(work => [work.id, work]));
+      const row = (work, values) => ({ id: work.id, title: work.title, author: '', isAnonymous: false, originalTitle: '', originalLanguage: '', dating: work.datings[0] ? work.datings[0].text : '', category: '', tags: [], ...values });
+      const rows = [row(works[0]), row(works[1]), row(works[2], { author: 'James Edward Austen-Leigh' }), row(works[3], { isAnonymous: true })];
+      const result = worksFromRows(rows, { ...NOTHING_SHARED, author: 'jane austen' }, byId, context([austen]));
+      same(result.problems, []);
+      const after = new Map(result.records.filter(record => record.type === 'work').map(work => [work.title, work.authors]));
+      same([after.get('Sanditon'), after.get('The Watsons')], [[austen.id], [austen.id]], 'the author already in the catalog, whatever the capitals');
+      const added = result.records.filter(record => record.type === 'author');
+      same(added.map(author => author.name), ['James Edward Austen-Leigh'], 'only a new name makes a new author');
+      same(after.get('Jane Austen: A Memoir'), [added[0].id], 'its own author wins');
+      ok(!after.has('Prayers'), 'a work answered "Anonymous" is left without one');
+      same(Object.keys(result.records.find(record => record.title === 'Sanditon').changed), ['authors'], 'only the author is stamped');
+      for (const record of result.records) same(validateRecord(record), [], record.type);
+    },
+  },
+  {
+    name: 'a work\'s authors are changed on "Works in this book" only when other names are typed',
+    fn() {
+      const made = recordsFromForm(blankForm({ title: 'The Marx-Engels Reader', contents: 'Karl Marx; Friedrich Engels — The German Ideology' }), null, context());
+      const [marx, engels] = made.records.filter(record => record.type === 'author');
+      const work = made.records.find(record => record.type === 'work');
+      const byId = new Map([[work.id, work]]);
+      const row = author => [{ id: work.id, title: work.title, author, isAnonymous: false, originalTitle: '', originalLanguage: '', dating: '', category: '', tags: [] }];
+      // A second author record of the same name, as two phones could each make one.
+      const twin = { ...marx, id: 'twin00000001' };
+      const authors = [marx, engels, twin];
+      const saved = (author, shared = NOTHING_SHARED) => worksFromRows(row(author), shared, byId, context(authors)).records;
+      equal(saved('Karl Marx; Friedrich Engels').length, 0, 'left as it was, whichever record the name finds');
+      equal(saved('Karl Marx and Friedrich Engels', { ...NOTHING_SHARED, author: 'Plato' }).length, 0, 'a work with authors is not filled');
+      same(saved('Friedrich Engels')[0].authors, [engels.id]);
+      same(saved('')[0].authors, [], 'an emptied box takes them away');
+      equal(worksFromRows([{ ...row('')[0], author: undefined }], NOTHING_SHARED, byId, context(authors)).records.length, 0, 'a row without the box leaves them');
     },
   },
   {
@@ -618,11 +655,11 @@ export const tests = [
       const works = new Map([[institutes.id, institutes]]);
       const same0 = { originalLanguage: '', category: '', tags: [] };
       const row = values => ({ id: institutes.id, title: 'Institutes', originalTitle: institutes.originalTitle || '', originalLanguage: institutes.originalLanguage || '', dating: '1536', category: institutes.category || '', tags: institutes.tags, ...values });
-      equal(worksFromRows([row({})], same0, works, 'x').records.length, 0, 'the revision is kept when its box is not given');
-      equal(worksFromRows([row({ revised: '1559' })], same0, works, 'x').records.length, 0, 'or unchanged');
-      const later = worksFromRows([row({ dating: '1536–39', revised: '1560' })], same0, works, 'x').records[0];
+      equal(worksFromRows([row({})], same0, works, context()).records.length, 0, 'the revision is kept when its box is not given');
+      equal(worksFromRows([row({ revised: '1559' })], same0, works, context()).records.length, 0, 'or unchanged');
+      const later = worksFromRows([row({ dating: '1536–39', revised: '1560' })], same0, works, context()).records[0];
       same(later.datings.map(dating => [dating.text, dating.kind, dating.working]), [['1536–39', null, true], ['1560', 'revised', false]], 'a work with a revision is not disputed: both change');
-      same(worksFromRows([row({ revised: '' })], same0, works, 'x').records[0].datings.map(dating => dating.text), ['1536']);
+      same(worksFromRows([row({ revised: '' })], same0, works, context()).records[0].datings.map(dating => dating.text), ['1536']);
       const edition = { ...chadwick, contents: [{ work: institutes.id, piece: null, extent: 'complete', translator: null, version: null, pages: null, cite: false }] };
       const withVersion = withEntryDetails(edition, [{ id: institutes.id, translator: '', version: 'final edition, 1559' }], '2026-11-15T12:00:00Z');
       equal(withVersion.contents[0].version, 'final edition, 1559');

@@ -221,7 +221,8 @@ function theWorkMeant(works) {
  * @param {object} answer the query's JSON answer
  * @param {string[]} titles the titles asked (as in worksQuery)
  * dateKind: 'published', 'written', or '' when Wikidata did not say.
- * @returns {Map<string, { wikidata: string, date: string, dateKind: string, posthumous: boolean, originalTitle: string, originalLanguage: string, otherTitles: string[], authors: string[] }>} by the asked title
+ * deaths: the year each of those authors died, where Wikidata gives one.
+ * @returns {Map<string, { wikidata: string, date: string, dateKind: string, posthumous: boolean, originalTitle: string, originalLanguage: string, otherTitles: string[], authors: string[], deaths: { name: string, died: number }[] }>} by the asked title
  */
 export function worksFromWikidata(answer, titles) {
   const byLabel = new Map();
@@ -229,7 +230,7 @@ export function worksFromWikidata(answer, titles) {
     const label = row.title.value;
     const id = row.work.value.split('/').pop();
     const works = byLabel.get(label) || new Map();
-    const work = works.get(id) || { wikidata: id, titled: false, dates: [], titles: new Map(), languageCodes: new Set(), otherTitles: new Set(), authors: new Set(), died: null };
+    const work = works.get(id) || { wikidata: id, titled: false, dates: [], titles: new Map(), languageCodes: new Set(), otherTitles: new Set(), authors: new Set(), deaths: new Map(), died: null };
     if (!row.named || row.named.value.endsWith('#label')) work.titled = true;
     if (row.authorName) work.authors.add(row.authorName.value);
     if (row.time) {
@@ -239,7 +240,12 @@ export function worksFromWikidata(answer, titles) {
     for (const title of [row.original, row.anyTitle].filter(Boolean)) work.titles.set(title.value, String(title['xml:lang'] || '').toLowerCase());
     if (row.languageCode) work.languageCodes.add(row.languageCode.value.toLowerCase());
     // With two authors, the later death: a work printed while either lived was printed in an author's lifetime.
-    if (row.died) work.died = Math.max(work.died ?? -Infinity, yearOf(row.died.value));
+    // An author known to have died, but not when, has an address there instead of a date.
+    if (row.died && /^[+-]?\d+-/.test(row.died.value)) {
+      const died = yearOf(row.died.value);
+      work.died = Math.max(work.died ?? -Infinity, died);
+      if (row.authorName) work.deaths.set(row.authorName.value, Math.max(work.deaths.get(row.authorName.value) ?? -Infinity, died));
+    }
     if (row.other) work.otherTitles.add(row.other.value);
     works.set(id, work);
     byLabel.set(label, works);
@@ -266,6 +272,7 @@ export function worksFromWikidata(answer, titles) {
       originalLanguage: work.originalLanguage,
       otherTitles: [...work.otherTitles].filter(other => other !== title).slice(0, 5),
       authors: [...work.authors],
+      deaths: [...work.deaths].map(([name, died]) => ({ name, died })),
     });
   }
   return found;

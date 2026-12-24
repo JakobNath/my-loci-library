@@ -97,12 +97,15 @@ export const tests = [
     },
   },
   {
-    name: 'a card made with the book\'s several authors to choose from is answered once an author is chosen, or "Anonymous"',
+    name: 'a card with no author is not answered until one is given, or "Anonymous"',
     fn() {
-      const card = { title: 'The German Ideology', author: '', authorAsked: true, language: 'German', date: '1846', dateUnknown: false };
-      ok(!cardAnswered(card), 'no author chosen yet');
-      ok(cardAnswered({ ...card, author: 'Karl Marx and Friedrich Engels' }));
-      ok(cardAnswered({ ...card, authorAsked: false }), '"Anonymous" leaves the author empty');
+      const card = { title: 'Sanditon', author: '', anonymous: false, language: 'English', date: '1817', dateUnknown: false };
+      ok(!cardAnswered(card), 'no author yet');
+      ok(cardAnswered({ ...card, author: 'Jane Austen' }));
+      ok(cardAnswered({ ...card, title: 'Didache', anonymous: true }), '"Anonymous" leaves the author empty');
+      const book = { ...reader(), cards: [card, { ...card, title: 'Didache', anonymous: true }] };
+      const works = checkRows(book, { single: false, steps: ['works'] })[1].rows;
+      same(works.slice(0, 2).map(item => [item.value, item.state]), [['no author · English · 1817', 'missing'], ['anonymous · English · 1817', 'filled']]);
     },
   },
   {

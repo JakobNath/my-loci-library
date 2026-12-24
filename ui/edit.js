@@ -16,7 +16,7 @@ import { fillImages } from './images.js';
 import { wireContentsBox, contentsReadHtml } from './paste-contents.js';
 import { suggestAttributesHtml, wireSuggestions, catalogNames } from './suggest.js';
 import { workDateQuestion, contentsQuestion, firstEditionQuestion, searchTitle } from '../core/date-search.js';
-import { dateRuleHtml, searchLinkHtml, refreshSearchLink, kindChipsHtml, kindForDating, toggleKind, chosenDatingKind, revisedHtml, useVersionChip } from './date-help.js';
+import { dateRuleHtml, searchLinkHtml, refreshSearchLink, revisedHtml, useVersionChip } from './date-help.js';
 import { bindingChoicesHtml, toggleBindingChip, readBindingChoices } from './binding-choices.js';
 
 const attr = value => escapeHtml(value ?? '');
@@ -52,7 +52,7 @@ function datingRowHtml(dating, i) {
     + `<input name="datingText" value="${attr(dating.text)}" placeholder="c. 397, 1530–59, early 2nd c." autocomplete="off"><span class="preview" data-preview></span></label>`
     + `<label class="field">Note<input name="datingNote" value="${attr(dating.note)}" placeholder="majority view"></label>`
     + `<label class="check"><input type="radio" name="working" value="${i}"${dating.working || (!i && !dating.text) ? ' checked' : ''}> Working date</label>`
-    // The dating's kind is kept as it was, unless a kind of work is chosen for the working dating.
+    // The dating's kind has no box, and is kept as it was.
     + `<input type="hidden" name="datingKind" value="${attr(dating.kind || '')}"></div>`;
 }
 
@@ -65,9 +65,10 @@ function contributorRowHtml(person) {
 }
 
 /**
- * Draw the form for a new book (#/new), one bought from the wishlist
- * (#/new/<wishlist item id>), or an existing one (#/edit/<edition id>, its
- * first copy; #/edit/<edition id>/<copy id>, another copy).
+ * Draw the form for a book bought from the wishlist (#/new/<wishlist item id>),
+ * or an existing one (#/edit/<edition id>, its first copy;
+ * #/edit/<edition id>/<copy id>, another copy). Any other book is entered on the
+ * add screen, by hand too, so #/new alone goes there.
  * "Works in this book" (#/edit/<edition id>/works) is its own page, ui/works.js,
  * reached through this screen so the app's start-up code does not grow.
  */
@@ -81,32 +82,36 @@ export function render(container, state, actions) {
   const entry = state.route.name === 'edit' ? state.library.entries.find(item => item.id === routeId) : null;
   const wishRecord = state.route.name === 'new' ? state.records.get(state.route.id) : null;
   const wish = wishRecord && wishRecord.type === 'wishlist' ? formFromWish(wishRecord) : null;
-  const edition = entry ? entry.edition : wish ? wish.edition : { title: '', subtitle: '', contributors: [], languages: [], otherIsbns: [], medium: 'physical' };
+  if (state.route.name === 'new' && !wish) { location.replace('#/add'); return; }
+  if (!entry && !wish) {
+    container.innerHTML = '<p class="empty">This book is not in the catalog (it may be in the trash).</p>';
+    return;
+  }
+  const edition = entry ? entry.edition : wish.edition;
   // #/edit/<edition id> edits the first copy; #/edit/<edition id>/<copy id> another one (its link is on the book page).
   const chosenCopy = entry ? (part ? entry.copies.find(item => item.id === part) : entry.copies[0]) || null : null;
   if (entry && part && !chosenCopy) {
     container.innerHTML = `<a class="back" href="#/book/${escapeHtml(entry.id)}">${iconHtml('back')} Back to the book</a><p class="empty">This copy is not in the catalog on this device.</p>`;
     return;
   }
-  const copy = chosenCopy || { binding: null, material: null, extras: [], location: [], acquired: '', price: null, value: null, markings: false, notes: wish ? wish.notes : '', status: 'owned' };
+  const copy = chosenCopy || { binding: null, material: null, extras: [], location: [], acquired: '', price: null, value: null, markings: false, notes: entry ? '' : wish.notes, status: 'owned' };
   const copyLegend = entry && entry.copies.length > 1 ? `Our copy (${entry.copies.indexOf(chosenCopy) + 1} of ${entry.copies.length})` : 'Our copy';
   const isAnthology = entry ? entry.works.length > 1 : false;
   const work = entry && entry.works.length === 1 ? entry.works[0] : { title: '', originalTitle: '', originalLanguage: '', datings: [], category: '', tags: [] };
-  const authorsText = entry && !isAnthology ? entry.authors.map(author => author.name).join('; ') : wish ? wish.authorsText : '';
+  const authorsText = !entry ? wish.authorsText : isAnthology ? '' : entry.authors.map(author => author.name).join('; ');
   // Each line carries the work's own translator in this book, so saving the form keeps it.
   const translatorIn = w => (edition.contents.find(item => item.work === w.id) || {}).translator || null;
   const contentsText = isAnthology ? entry.works.map(w => contentsLine(w, w.authors.map(id => state.library.authorsById.get(id)?.name || ''), translatorIn(w))).join('\n') : '';
   // A final revised edition has its own box ("Revised later?"), so the dating rows hold only the opinions.
   const datingsHtml = [...opinionsOf(work), { text: '', note: '', working: false }].map(datingRowHtml).join('');
-  const workingKind = (workingDating(work) || {}).kind;
   const version = entry && !isAnthology ? (edition.contents.find(item => item.work === work.id) || {}).version || '' : '';
   const revisedBoxHtml = revisedHtml({ first: (workingDating(work) || {}).text || '', revised: (revisedDating(work) || {}).text || '', version });
   const contributorsHtml = [...edition.contributors, { name: '', role: 'translator' }].map(contributorRowHtml).join('');
   const statusHtml = STATUSES.map(status => `<option${status === copy.status ? ' selected' : ''}>${status}</option>`).join('');
   const locationHtml = ['Place', 'Room', 'Case', 'Shelf'].map((label, i) => fieldHtml(label, 'location', copy.location[i], { suggest: `location${i}` })).join('');
   const backHtml = entry ? `<a class="back" href="#/book/${attr(entry.id)}">${iconHtml('back')} Back to the book</a>`
-    : wish ? `<a class="back" href="#/wishlist">${iconHtml('back')} Wishlist</a>` : '';
-  const titleHtml = entry ? 'Edit book' : wish ? 'Add the book you bought' : 'Add a book';
+    : `<a class="back" href="#/wishlist">${iconHtml('back')} Wishlist</a>`;
+  const titleHtml = entry ? 'Edit book' : 'Add the book you bought';
   const historyRowsHtml = (copy.valueHistory || []).map(point => `<label class="check"><input type="checkbox" name="dropHistory" value="${attr(point.date)}"> Delete ${escapeHtml(`${point.date}: ${point.value}`)}</label>`).join('');
   const historyHtml = historyRowsHtml ? `<details class="small"><summary>Value history</summary>${historyRowsHtml}</details>` : '';
   // Photos of the contents pages, taken while adding, shown above the box they are typed into.
@@ -117,13 +122,13 @@ export function render(container, state, actions) {
   const found = (edition.foundContents || []).map(piece => (piece.author ? `${piece.author} — ${piece.title}` : piece.title));
   const foundHtml = entry && found.length ? `<div class="found-contents"><p>${escapeHtml(`A library catalog lists ${found.length} works inside this book: ${found.slice(0, 4).join('; ')}${found.length > 4 ? '; …' : ''}`)}</p>
     <div class="actions"><button class="btn" type="button" data-action="use-found">Use these works</button><button class="btn" type="button" data-action="decline-found">Not these</button></div></div>` : '';
-  const worksLinkHtml = isAnthology ? `<a class="link" href="#/edit/${attr(entry.id)}/works">Give each work its original title, language, date, category and tags</a>` : '';
+  const worksLinkHtml = isAnthology ? `<a class="link" href="#/edit/${attr(entry.id)}/works">Give each work its author, original title, language, date, category and tags</a>` : '';
   // Pieces (the short items of a known set's volume) have no box here; saving keeps them as they are.
   const pieceCount = (edition.contents || []).filter(item => item.piece).length;
   const piecesHtml = pieceCount ? `<p class="page-meta">${pieceCount === 1 ? 'One shorter piece' : `${pieceCount} shorter pieces`} from the set's list ${pieceCount === 1 ? 'is' : 'are'} also in this book and kept as ${pieceCount === 1 ? 'it is' : 'they are'}.</p>` : '';
   // The book as first drawn, for the search links' first questions; a click asks about what is typed then.
   const named = role => edition.contributors.filter(person => person.role === role).map(person => person.name);
-  const drawn = { ...edition, authors: isAnthology ? contentsAuthors(contentsText) : typedNames(authorsText), translators: named('translator'), editors: named('editor'), kind: '' };
+  const drawn = { ...edition, authors: isAnthology ? contentsAuthors(contentsText) : typedNames(authorsText), translators: named('translator'), editors: named('editor') };
   const firstEditionHtml = firstPrintedHtml(edition, entry ? entry.works : [], QUESTIONS['first-edition'](drawn), { style: state.settings.dateStyle, worksHref: entry ? `#/edit/${entry.id}/works` : '' });
   const trashHtml = entry ? '<button class="btn" type="button" data-action="trash">Move to trash</button>' : '';
   // A volume of a set with its own value (core/value.js): say how this copy's value is counted.
@@ -147,7 +152,7 @@ export function render(container, state, actions) {
         <label class="check"><input type="checkbox" name="variousTranslators"${edition.variousTranslators ? ' checked' : ''}> <span class="field-label">Various translators${helpHtml('variousTranslators').button}</span></label>${helpHtml('variousTranslators').text}
       </fieldset>
       <fieldset data-work${isAnthology ? ' hidden' : ''}><legend>The work</legend>
-        <div data-single>${dateRuleHtml()}${datingsHtml}<p class="search-line">${searchLinkHtml(QUESTIONS.work(drawn))}</p>${kindChipsHtml(kindForDating(workingKind))}${revisedBoxHtml}<button type="button" class="link" data-action="dating">Add another dating</button>
+        <div data-single>${dateRuleHtml()}${datingsHtml}<p class="search-line">${searchLinkHtml(QUESTIONS.work(drawn))}</p>${revisedBoxHtml}<button type="button" class="link" data-action="dating">Add another dating</button>
         <div class="field-row">${fieldHtml('Original title', 'originalTitle', work.originalTitle, { help: true })}</div></div>
         <div class="field-row">${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, { suggest: 'languages', help: true })}${fieldHtml('Category', 'category', work.category, { suggest: 'categories', help: true })}</div>
         <div class="field-row">${fieldHtml('Tags (separate with ,)', 'tags', work.tags.join(', '), { suggest: 'tags', separator: ',', help: true })}</div>
@@ -203,7 +208,6 @@ export function render(container, state, actions) {
     const searchKind = event.target.dataset.searchWeb;
     if (searchKind) refreshSearchLink(event.target, QUESTIONS[searchKind](bookAsTyped(form)));
     const action = event.target.dataset.action;
-    if (action === 'date-kind') toggleKind(event.target);
     if (action === 'binding-part') toggleBindingChip(event.target);
     if (action === 'version-chip') useVersionChip(event.target);
     if (action === 'same-printing') {
@@ -248,7 +252,7 @@ export function render(container, state, actions) {
       const edited = result.records.find(record => record.type === 'edition') || entry.edition;
       result.records = [...result.records.filter(record => record !== edited), withField(edited, 'foundContents', [], actions.now())];
     }
-    if (wishRecord && wish) {
+    if (wish) {
       result.records = result.records.map(record => (record.type === 'edition' ? { ...record, images: wishRecord.images } : record));
       result.records.push(trashRecord(wishRecord, actions.today(), actions.now()));
     }
@@ -283,7 +287,7 @@ function showPreview(input) {
 
 // What each "Search the web" link asks about a book, by the link's kind.
 const QUESTIONS = {
-  work: book => workDateQuestion(searchTitle(book), book.authors, book.kind),
+  work: book => workDateQuestion(searchTitle(book), book.authors),
   contents: book => contentsQuestion(book, book),
   'first-edition': book => firstEditionQuestion(book, book),
 };
@@ -295,10 +299,9 @@ const contentsAuthors = text => [...new Set(parseContentsLines(text).flatMap(lin
 function bookAsTyped(form) {
   const { title, subtitle, set, volume, series, publisher, year, authors, contributors, contents } = readForm(form);
   const named = role => contributors.filter(person => person.role === role && person.name).map(person => person.name);
-  const kinds = form.querySelector('[data-single] .date-kinds');
   return {
     title, subtitle, set, volume, series, publisher, year, authors: contents === null ? authors : contentsAuthors(contents),
-    translators: named('translator'), editors: named('editor'), kind: kinds ? kinds.dataset.kind : '',
+    translators: named('translator'), editors: named('editor'),
   };
 }
 
@@ -310,8 +313,6 @@ function readForm(form) {
   const roles = data.getAll('contributorRole');
   const working = Number(data.get('working') || 0);
   const kinds = data.getAll('datingKind').map(String);
-  const chosenKind = chosenDatingKind(form.querySelector('[data-single] .date-kinds'));
-  const kindOfRow = i => (i === working && chosenKind !== undefined ? chosenKind : kinds[i] || null);
   return {
     title: text('title'), subtitle: text('subtitle'), authors: list('authors', ';'),
     contributors: data.getAll('contributorName').map((name, i) => ({ name: name.toString().trim(), role: roles[i] })),
@@ -324,7 +325,7 @@ function readForm(form) {
     version: text('version'),
     work: {
       title: '', originalTitle: text('originalTitle'), originalLanguage: text('originalLanguage'), category: text('category'), tags: list('tags', ','),
-      datings: data.getAll('datingText').map((value, i) => ({ text: value.toString(), note: (data.getAll('datingNote')[i] || '').toString().trim(), kind: kindOfRow(i), working: i === working })),
+      datings: data.getAll('datingText').map((value, i) => ({ text: value.toString(), note: (data.getAll('datingNote')[i] || '').toString().trim(), kind: kinds[i] || null, working: i === working })),
       revised: text('revised'),
     },
     copy: {

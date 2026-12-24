@@ -175,9 +175,14 @@ button.menu-row:first-child { border-top: 0; }
 .preview.is-problem { color: var(--warn-ink); }
 .search-line { margin: 0 0 var(--space-3); }
 .date-rule { margin-bottom: var(--space-3); }
-.date-rules > summary { color: var(--accent-ink); font: 600 var(--fs-small) var(--font-ui); cursor: pointer; margin-top: var(--space-1); }
-.date-rules > ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); }
-.date-kinds { display: grid; gap: var(--space-2); }
+/* "Unusual case?" by a date box: each case, the date to use, and an example (ui/date-help.js) */
+.unusual > summary { color: var(--accent-ink); font: 600 var(--fs-small) var(--font-ui); cursor: pointer; padding: var(--space-2) 0; }
+.unusual > ul { list-style: none; margin: 0; padding: 0 var(--space-4); border-radius: var(--radius); background: var(--surface-2);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); column-gap: var(--space-5); font: var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); }
+.unusual li { display: grid; align-content: start; padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+.unusual li:last-child { border-bottom: 0; }
+.unusual strong { color: var(--ink); }
+.unusual small { color: var(--pop-ink); font-size: inherit; }
 .problems { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-ink); font: var(--fs-small) var(--font-ui); }
 .trash-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
 .trash-list li { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; }

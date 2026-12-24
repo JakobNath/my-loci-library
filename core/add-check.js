@@ -9,8 +9,8 @@
 //     authors, publisher, place, year, firstPrinted, editionStatement, isbn,
 //     series, seriesNumber, set, volume, pages, height)
 //   otherIsbnsText, editors, translator: as typed; variousTranslators: "Various translators" chosen
-//   cards: a collection's works, { title, author, authorAsked, language, originalTitle, date, dateUnknown, unknown, revised, version }
-//     (unknown: "Don't know the rest" was tapped while the card was unanswered)
+//   cards: a collection's works, { title, author, anonymous, language, originalTitle, date, dateUnknown, unknown, revised, version }
+//     (anonymous: answered as having no author; unknown: "Don't know the rest" was tapped while the card was unanswered)
 //   language, originalTitle, dating, dateUnknown, revised, version: a single work's answers
 //     (revised: the final edition's date, when the work was revised later; version: which text the book prints)
 //   category, tags, binding, material, extras, location, copy, photos, cover, heightCm
@@ -27,14 +27,16 @@ import { typedNames } from './contents.js';
 
 const filled = value => (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== '');
 
+/** Whether a work's card names no author and was not answered "Anonymous" either. */
+export const lacksAuthor = card => !filled(card.author) && !card.anonymous;
+
 /**
- * Whether a card of a collection has its language and its date (or "Don't
- * know"), and, when it was made with the book's several authors to choose
- * from (authorAsked), an author typed or chosen, or "Anonymous".
+ * Whether a card of a collection has its author (or "Anonymous"), its
+ * language and its date (or "Don't know").
  */
 export function cardAnswered(card) {
   const dateGiven = filled(card.date) ? parseDating(card.date).ok : card.dateUnknown;
-  return filled(card.language) && Boolean(dateGiven) && (!card.authorAsked || filled(card.author));
+  return filled(card.language) && Boolean(dateGiven) && !lacksAuthor(card);
 }
 
 // The must fields of each step: [name, label, whether it is filled]. A field
@@ -137,7 +139,7 @@ export function checkRows(book, about = {}) {
   ] : [
     ...(book.cards || []).map(card => ({
       label: card.title,
-      value: [card.author || 'no author', card.language, filled(card.date) ? withRevision(card.date, card.revised) : card.dateUnknown ? "date: don't know" : '', card.originalTitle, filled(card.revised) ? card.version : ''].filter(filled).join(' · '),
+      value: [card.author || (card.anonymous ? 'anonymous' : 'no author'), card.language, filled(card.date) ? withRevision(card.date, card.revised) : card.dateUnknown ? "date: don't know" : '', card.originalTitle, filled(card.revised) ? card.version : ''].filter(filled).join(' · '),
       state: cardAnswered(card) ? 'filled' : card.unknown ? 'unknown' : 'missing', step: stepOf('works'),
     })),
     ...subjects,

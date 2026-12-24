@@ -121,7 +121,7 @@ Each dating is an object:
 | `earliest` | number or null | The first year the dating allows. BC years are negative. Null only for "before ..." datings. |
 | `latest` | number or null | The last year it allows. Null for open-ended datings ("after 1517"). |
 | `certainty` | text | `exact`, `circa`, `range`, `century` or `open`. |
-| `kind` | text or null | Rarely needed: `composed`, `first published`, `delivered`, `first performed`, or `revised` (version 7, below). |
+| `kind` | text or null | Rarely needed: `composed`, `first published`, `delivered`, `first performed`, or `revised` (version 7, below). From version 1.30.0 of the app no screen asks for the others; one already on a dating is kept. |
 | `note` | text | Who holds this dating, or why: "majority view". May be empty. |
 | `working` | true or false | Exactly one dating of a work is the working dating, used for sorting. |
 

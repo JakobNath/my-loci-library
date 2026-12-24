@@ -1,18 +1,20 @@
 // "Works in this book" (#/edit/<edition id>/works): one page to give every
-// work of a collection its original title and language, its date, category
+// work of a collection its author, original title and language, its date, category
 // and tags, and its own translator in this book (PLAN.md, "Book detail page"). "Same for all" fills a field for
 // every work whose own box is left empty, so the five dialogues of Plato I
-// take "Greek" and "Philosophy" in one go. The works' order and the list
+// take "Greek" and "Philosophy" in one go, and works saved with no author
+// take one ("Anonymous" keeps a work out of that). The works' order and the list
 // itself are changed in the entry form; this page only fills in each work.
 // Building the records is core's job (worksFromRows in core/entry.js).
 
 import { escapeHtml } from '../core/html.js';
 import { parseDating, formatYearRange, opinionsOf, revisedDating, workingDating } from '../core/dating.js';
 import { worksFromRows, withEntryDetails } from '../core/entry.js';
+import { typedNames } from '../core/contents.js';
 import { toggleHelp } from './field-help.js';
 import { iconHtml } from './icons.js';
 import { workDateQuestion } from '../core/date-search.js';
-import { dateRuleHtml, searchLinkHtml, refreshSearchLink, kindChipsHtml, kindForDating, toggleKind, chosenDatingKind, revisedHtml, useVersionChip } from './date-help.js';
+import { dateRuleHtml, searchLinkHtml, refreshSearchLink, revisedHtml, useVersionChip } from './date-help.js';
 import { suggestAttributesHtml, wireSuggestions, catalogNames } from './suggest.js';
 
 const attr = value => escapeHtml(value ?? '');
@@ -20,7 +22,27 @@ const fieldHtml = (label, name, value, suggest = '', separator = '') => `<label 
   + `<input name="${name}" value="${attr(value)}"${suggest ? suggestAttributesHtml(suggest, separator) : ''} autocomplete="off"></label>`;
 const splitTags = text => String(text || '').split(',').map(tag => tag.trim()).filter(Boolean);
 
-function rowHtml(work, i, authorNames, { translator, version }) {
+// A work with no author is pointed out, since a record often names none for a collection.
+function authorHtml(names) {
+  const missingHtml = names.length ? '' : `<div class="field-tools"><button type="button" class="chip" data-action="anonymous" aria-pressed="false">Anonymous</button>`
+    + '<span class="preview">No author is given for this work.</span></div>';
+  return `<div><label class="field${names.length ? '' : ' is-missing'}">Author (several: separate with ;)`
+    + `<input name="author" value="${attr(names.join('; '))}"${suggestAttributesHtml('authors', ';')} autocomplete="off"></label>${missingHtml}</div>`;
+}
+
+// Whether "Anonymous" is chosen, and the author box emptied or outlined to match.
+function setAnonymous(row, isAnonymous) {
+  const chip = row.querySelector('[data-action="anonymous"]');
+  const box = row.querySelector('[name="author"]');
+  if (chip) {
+    chip.classList.toggle('is-on', isAnonymous);
+    chip.setAttribute('aria-pressed', String(isAnonymous));
+  }
+  if (isAnonymous) box.value = '';
+  box.closest('.field').classList.toggle('is-missing', !isAnonymous && !box.value.trim());
+}
+
+function rowHtml(work, i, { ownNames, authorNames, translator, version }) {
   // A final revised edition is no second opinion: a work with one dating and a revision is not disputed.
   const opinions = opinionsOf(work);
   const disputed = opinions.length > 1;
@@ -30,11 +52,11 @@ function rowHtml(work, i, authorNames, { translator, version }) {
   const searchHtml = `<p class="search-line">${searchLinkHtml(workDateQuestion(work.title, authorNames))}</p>`;
   const dateHtml = disputed
     ? `<p class="preview">${escapeHtml(`${opinions.length} datings (working: ${dating.text}); changed in the entry form of a book holding only this work.`)}</p><input type="hidden" name="dating" value="">${searchHtml}`
-    : `<label class="field">Original date<input name="dating" value="${attr(dating ? dating.text : '')}" placeholder="c. 397, 4th c. BC" autocomplete="off"><span class="preview" data-preview></span></label>${searchHtml}`
-      + kindChipsHtml(kindForDating(dating && dating.kind))
+    : `${dateRuleHtml()}<label class="field">Original date<input name="dating" value="${attr(dating ? dating.text : '')}" placeholder="c. 397, 4th c. BC" autocomplete="off"><span class="preview" data-preview></span></label>${searchHtml}`
       + revisedHtml({ first: dating ? dating.text : '', revised: revised ? revised.text : '', version });
   return `<fieldset data-row="${attr(work.id)}"><legend>${escapeHtml(`${i + 1}. ${work.title}`)}</legend>
       ${fieldHtml('Title', 'title', work.title)}
+      ${authorHtml(ownNames)}
       <div class="field-row">${fieldHtml('Original title', 'originalTitle', work.originalTitle)}${fieldHtml('Original language', 'originalLanguage', work.originalLanguage, 'languages')}</div>
       ${dateHtml}
       ${fieldHtml('Translator of this work, if not the whole book\'s', 'translator', translator)}
@@ -55,14 +77,17 @@ export function render(container, state, actions) {
   const namesOf = work => work.authors.map(id => (state.library.authorsById.get(id) || {}).name).filter(Boolean);
   const authorsOf = work => (namesOf(work).length ? namesOf(work) : entry.authors.map(author => author.name));
   const entryOf = work => entry.edition.contents.find(item => item.work === work.id) || {};
-  const rowsHtml = works.map((work, i) => rowHtml(work, i, authorsOf(work), { translator: entryOf(work).translator || '', version: entryOf(work).version || '' })).join('');
+  const rowsHtml = works.map((work, i) => rowHtml(work, i, { ownNames: namesOf(work), authorNames: authorsOf(work), translator: entryOf(work).translator || '', version: entryOf(work).version || '' })).join('');
+  const authorless = works.filter(work => !namesOf(work).length).length;
+  const authorlessHtml = authorless ? `<p class="step-hint is-missing">${escapeHtml(`${authorless === works.length ? 'None of the works has an author' : authorless === 1 ? 'One work has no author' : `${authorless} works have no author`}. Type one here for all of them, or give each its own below ("Anonymous" if nobody knows).`)}</p>` : '';
   container.innerHTML = `<a class="back" href="#/book/${escapeHtml(entry.id)}">${iconHtml('back')} Back to the book</a>
     <div class="page-head"><h1 class="page-title">Works in this book</h1>
-      <p class="page-meta">${escapeHtml(`${entry.edition.title}: ${works.length} works. Fill in what you know; everything can wait. Each work is shared by every book that holds it.`)}</p>${dateRuleHtml()}</div>
+      <p class="page-meta">${escapeHtml(`${entry.edition.title}: ${works.length} works. Fill in what you know; everything can wait. Each work is shared by every book that holds it.`)}</p></div>
     <form class="form" novalidate>
       <div class="problems" hidden></div>
       <fieldset><legend>Same for all</legend>
         <p class="preview">Fills every work below whose own box is left empty.</p>
+        ${authorlessHtml}${fieldHtml('One author for every work without one', 'sameAuthor', '', 'authors', ';')}
         <div class="field-row">${fieldHtml('Original language', 'sameLanguage', '', 'languages')}${fieldHtml('Category', 'sameCategory', '', 'categories')}</div>
         ${fieldHtml('Tags (separate with ,)', 'sameTags', '', 'tags', ',')}
       </fieldset>
@@ -73,17 +98,24 @@ export function render(container, state, actions) {
   const form = container.querySelector('form');
   wireSuggestions(form, catalogNames(state));
   form.querySelectorAll('[name="dating"]').forEach(showPreview);
-  container.oninput = event => { if (event.target.name === 'dating') showPreview(event.target); };
-  // The search asks about the title as typed now.
+  container.oninput = event => {
+    if (event.target.name === 'dating') showPreview(event.target);
+    if (event.target.name === 'author') setAnonymous(event.target.closest('[data-row]'), false);
+  };
+  // The search asks about the title and author as typed now.
   container.onclick = event => {
     if (event.target.dataset.help) { toggleHelp(container, event.target); return; }
-    if (event.target.dataset.action === 'date-kind') { toggleKind(event.target); return; }
+    if (event.target.dataset.action === 'anonymous') {
+      setAnonymous(event.target.closest('[data-row]'), event.target.getAttribute('aria-pressed') !== 'true');
+      return;
+    }
     if (event.target.dataset.action === 'version-chip') { useVersionChip(event.target); return; }
     if (!event.target.dataset.searchWeb) return;
     const row = event.target.closest('[data-row]');
     const work = works.find(item => item.id === row.dataset.row);
-    const kinds = row.querySelector('.date-kinds');
-    refreshSearchLink(event.target, workDateQuestion(row.querySelector('[name="title"]').value, authorsOf(work), kinds ? kinds.dataset.kind : ''));
+    // The author as typed now: the work's own, else the one typed for all, else as saved.
+    const typed = [row.querySelector('[name="author"]'), form.elements.sameAuthor].map(box => typedNames(box.value)).find(names => names.length);
+    refreshSearchLink(event.target, workDateQuestion(row.querySelector('[name="title"]').value, typed || authorsOf(work)));
   };
   container.onsubmit = async event => {
     event.preventDefault();
@@ -91,12 +123,12 @@ export function render(container, state, actions) {
     // A disputed work's row has no "Revised later?" box, so its revision stays as it is (undefined).
     const boxValue = (scope, name) => { const box = scope.querySelector(`[name="${name}"]`); return box ? box.value : undefined; };
     const rows = [...form.querySelectorAll('[data-row]')].map(row => ({
-      id: row.dataset.row, title: value(row, 'title'), originalTitle: value(row, 'originalTitle'), originalLanguage: value(row, 'originalLanguage'),
-      dating: value(row, 'dating'), kind: chosenDatingKind(row.querySelector('.date-kinds')), revised: boxValue(row, 'revised'),
+      id: row.dataset.row, title: value(row, 'title'), author: value(row, 'author'), isAnonymous: Boolean(row.querySelector('[data-action="anonymous"][aria-pressed="true"]')), originalTitle: value(row, 'originalTitle'), originalLanguage: value(row, 'originalLanguage'),
+      dating: value(row, 'dating'), revised: boxValue(row, 'revised'),
       category: value(row, 'category'), tags: splitTags(value(row, 'tags')),
     }));
-    const same = { originalLanguage: value(form, 'sameLanguage'), category: value(form, 'sameCategory'), tags: splitTags(value(form, 'sameTags')) };
-    const result = worksFromRows(rows, same, state.library.worksById, actions.now());
+    const same = { author: value(form, 'sameAuthor'), originalLanguage: value(form, 'sameLanguage'), category: value(form, 'sameCategory'), tags: splitTags(value(form, 'sameTags')) };
+    const result = worksFromRows(rows, same, state.library.worksById, { newId: actions.newId, now: actions.now(), authors: [...state.library.authorsById.values()] });
     // Translators and the text each work is printed in are kept on the book's contents, so the edition changes with them.
     const details = [...form.querySelectorAll('[data-row]')].map(row => ({ id: row.dataset.row, translator: value(row, 'translator'), version: boxValue(row, 'version') }));
     const edition = withEntryDetails(entry.edition, details, actions.now());
