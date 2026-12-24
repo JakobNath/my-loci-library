@@ -21,10 +21,10 @@ import { emptyFound, suggestOriginalDates } from '../core/lookup.js';
 import { mergeFound, withLibraryContents, withLibraryAuthors, isYearTooEarly, categoriesFromSubjects, startingBookLanguages, bookLanguageChoices, loebStyleTitle } from '../core/book-data.js';
 import { tidyPeople, authorName, contributorsFromSteps, editionLanguages, possibleEditors, laterPrintingNote } from '../core/people.js';
 import { isBible } from '../core/bible.js';
-import { keyBetween } from '../core/shelf-order.js';
+import { keyBetween, copiesOnShelf, endOfShelf } from '../core/shelf-order.js';
 import { parseDating, formatYearRange, workingDating, revisionProblem } from '../core/dating.js';
 import { estimateSize } from '../core/sizes.js';
-import { imageEntry } from '../core/records.js';
+import { imageEntry, withField } from '../core/records.js';
 import { lookUpOpenLibrary, lookUpWork, searchWork, searchOpenLibrary, downloadOpenLibraryCover } from '../edges/lookup-openlibrary.js';
 import { lookUpGoogleBooks } from '../edges/lookup-googlebooks.js';
 import { lookUpHathiTrust } from '../edges/lookup-hathitrust.js';
@@ -60,7 +60,7 @@ const STEP_NAMES = {
 /** Draw the batch add screen. Returns a cleanup that closes the camera. */
 
 export function render(container, state, actions) {
-  const prompts = new Set(state.settings.batchAddPrompts || ['title', 'subtitle', 'authors', 'datings', 'binding', 'publisher', 'year']);
+  const prompts = new Set(state.settings.batchAddPrompts); // the steps that can be left out: "datings" and "binding"
   let scanner = null;
   let book = null; // the book being added: what was found and every answer so far
   let shelfKey = null; // the last shelf order given on the shelf being filled
@@ -140,12 +140,17 @@ export function render(container, state, actions) {
   function nextShelfOrder(location) {
     if (!location.length) return null;
     if (shelfKey === null || shelfKey.where !== location.join(' › ')) {
-      const keys = state.library.entries.flatMap(entry => entry.copies)
-        .filter(copy => copy.location.join(' › ') === location.join(' › ') && copy.shelfOrder).map(copy => copy.shelfOrder).sort();
-      shelfKey = { where: location.join(' › '), key: keys.length ? keys[keys.length - 1] : null };
+      shelfKey = { where: location.join(' › '), key: endOfShelf(copiesOnShelf(state.library.entries, location)).last };
     }
     shelfKey.key = keyBetween(shelfKey.key, null);
     return shelfKey.key;
+  }
+
+  // Books on the shelf that have no place in its order yet stand last there; a book added goes after
+  // them, so they are given theirs with it.
+  function keyedOnShelf(location) {
+    if (!location.length) return [];
+    return [...endOfShelf(copiesOnShelf(state.library.entries, location)).changes].map(([copy, key]) => withField(copy, 'shelfOrder', key, actions.now()));
   }
 
   // ---------- finding the book ----------
@@ -255,7 +260,7 @@ export function render(container, state, actions) {
     // The new copy starts with the binding of the copy already held.
     const held = entry.copies.find(copy => copy.binding || copy.material || copy.extras.length) || { binding: null, material: null, extras: [] };
     const copy = anotherCopy(entry.id, { binding: held.binding, material: held.material, extras: held.extras, location, shelfOrder: nextShelfOrder(location) }, context());
-    if (await actions.saveRecords([copy], { soon: true })) finishBook(`Another copy of ${entry.edition.title}`, location);
+    if (await actions.saveRecords([copy, ...keyedOnShelf(location)], { soon: true })) finishBook(`Another copy of ${entry.edition.title}`, location);
   }
 
   function askAboutDuplicate(entry) {
@@ -650,8 +655,8 @@ export function render(container, state, actions) {
     }
     // A year set aside as too early is always pointed out, since the record did give one. The author is
     // added under "Fix details"; the publisher and year on the next step, the copyright page.
-    const noAuthor = prompts.has('authors') && !found.authors.length;
-    const later = [prompts.has('publisher') && !found.publisher && 'publisher', (prompts.has('year') || found.yearSetAside) && !found.year && 'year'].filter(Boolean);
+    const noAuthor = !found.authors.length;
+    const later = [!found.publisher && 'publisher', !found.year && 'year'].filter(Boolean);
     const missing = [noAuthor && 'author', ...later].filter(Boolean);
     const missingText = [noAuthor ? 'Tap "Fix details" to add the author.' : '', later.length ? `The next step asks for the ${later.join(' and ')}.` : ''].filter(Boolean).join(' ');
     const earlyHtml = found.yearSetAside && !found.year ? escapeHtml(` The record's year, ${found.yearSetAside}, is older than ISBNs, so it is an earlier printing's.`) : '';
@@ -1317,6 +1322,7 @@ export function render(container, state, actions) {
     // The pictures first, so the book never names one this phone had no room for.
     const kept = await Promise.all(book.imageFiles.map(([id, files]) => actions.saveImageFiles(id, files).then(isKept => (isKept ? id : null))));
     records = records.map(record => (record.type === 'edition' ? { ...record, images: record.images.filter(image => kept.includes(image.id)) } : record));
+    records.push(...keyedOnShelf(book.location));
     if (!(await actions.saveRecords(records, { soon: true }))) return;
     // In a set, the next volume is suggested, and this one's answers are offered again.
     if (setInfo) keepSet({ ...setInfo, nextVolume: nextVolumeLabel(found.volume), last: { language: book.language, category: book.category, tags: book.tags } });
@@ -1441,7 +1447,7 @@ export function render(container, state, actions) {
       const shelfOrder = nextShelfOrder(location);
       records.push(...result.records.map(record => (record.type === 'copy' ? { ...record, shelfOrder } : record)));
     }
-    if (!(await actions.saveRecords(records, { soon: true }))) return;
+    if (!(await actions.saveRecords([...records, ...keyedOnShelf(location)], { soon: true }))) return;
     if (location.length) actions.setBatchLocation(location);
     keepSet({ ...setInfo, nextVolume: nextVolumeLabel(volumes[volumes.length - 1].volume) });
     finishBook(`${volumes.length} ${volumes.length === 1 ? 'volume' : 'volumes'} of ${setInfo.title}`, location);

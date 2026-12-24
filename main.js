@@ -58,11 +58,14 @@ function loadScreenStyles() {
 }
 
 function screenLoadedWhenOpened(load) {
+  let loaded = null; // once loaded, the screen is drawn at once, so a sync's redraw neither flickers nor loses the place
   return (container, current, given) => {
+    if (loaded) return loaded.render(container, current, given);
     let stop = () => {};
     let left = false;
     container.innerHTML = '<p class="empty">Opening…</p>';
     Promise.all([load(), loadScreenStyles()]).then(([screenModule]) => {
+      loaded = screenModule;
       if (!left) stop = screenModule.render(container, current, given) || stop;
     }).catch(error => {
       container.innerHTML = '';
@@ -120,16 +123,24 @@ function render() {
   stopScreen = () => {};
   applyTheme();
   document.getElementById('tabs').innerHTML = tabsHtml(state.route.name);
-  screen.onclick = null;
-  screen.onchange = null;
-  screen.oninput = null;
-  screen.onsubmit = null;
+  // Each drawing has an element of its own. An answer that arrives late (a wish's lookup, a file still
+  // loading) then draws into the screen it was asked on, which is gone, and never over the one shown now.
+  const place = document.createElement('div');
+  screen.replaceChildren(place);
   if (state.query.trim()) {
-    libraryScreen.renderSearch(screen, state, actions);
+    libraryScreen.renderSearch(place, state, actions);
     return;
   }
-  const stop = ROUTES[state.route.name](screen, state, actions);
+  const stop = ROUTES[state.route.name](place, state, actions);
   if (typeof stop === 'function') stopScreen = stop;
+}
+
+/** Draw the same screen again for news from elsewhere: unless something is being typed there, and without moving it. */
+function renderInPlace() {
+  if (isBeingTyped) return;
+  const at = scrollY;
+  render();
+  scrollTo(0, at);
 }
 
 // Whether something was typed on this screen and not saved: a sync that
@@ -402,7 +413,7 @@ async function syncConnection() {
 }
 
 // What the sync code in sync-run.js may use of the app.
-const lentToSync = () => ({ state, storage, render: () => { if (!isBeingTyped) render(); }, showNote, showUnsent });
+const lentToSync = () => ({ state, storage, render: renderInPlace, showNote, showUnsent });
 
 /**
  * Before moving to another repository: check and ask (sync-run.js), then
@@ -589,6 +600,7 @@ async function start() {
     state.library = buildLibrary(records, { searchText: false });
     const shared = await storage.meta('settings');
     if (shared) state.settings = withDefaults(shared);
+    storage.onSavedElsewhere(takeFromOtherCopy);
     state.backupStatus = await storage.meta('backupStatus');
   } catch (error) {
     state.storageNote = error.message;
@@ -614,6 +626,15 @@ async function start() {
   showUnsent();
   if (!takeSetupLink()) syncNow();
   remindAboutArchive();
+}
+
+// The app open twice on one device (two tabs on the laptop): what the other copy saved is taken over at
+// once. Each keeps the whole catalog in memory, so without this one would save its older version over it.
+function takeFromOtherCopy(records) {
+  for (const record of records) state.records.set(record.id, record);
+  state.library = withSearchText(buildLibrary([...state.records.values()]));
+  showUnsent();
+  if (!['add', 'new', 'edit'].includes(state.route.name)) renderInPlace();
 }
 
 // The yearly reminder to save a full archive (PLAN.md, "Backups"), at most

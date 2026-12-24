@@ -8,7 +8,8 @@ import { validateRecord } from '../validate.js';
 import { listValues, renameValue, removeValue, moveShelf, locationAfter, viewAfter } from '../lists.js';
 import { VIEW_DEFAULTS } from '../library.js';
 import { chadwick } from './samples.js';
-import { equal, same } from './check.js';
+import { copiesOnShelf } from '../shelf-order.js';
+import { equal, same, ok } from './check.js';
 
 const NOW = '2026-12-23T12:00:00Z';
 const SWAPPED = ['Apartment', 'Living room', 'Top', 'R-Couch'];
@@ -86,6 +87,18 @@ export const tests = [
       same(viewAfter(view, 'place', ['Apartment'], null).location, [], 'anywhere');
       equal(viewAfter(view, 'tag', 'Austen', null), view, 'a view that does not use the name is left as it is');
       equal(viewAfter(view, 'place', ['House'], null), view);
+    },
+  },
+  {
+    name: 'a shelf moved onto one whose books have no shelf order goes after them, and gives them one',
+    fn() {
+      const [here, there] = [['Home', 'Study'], ['Home', 'Hall']];
+      const copies = [copy('c0py0000000a', here, 'g'), copy('c0py0000000b', there), copy('c0py0000000c', there, 'm'), copy('c0py0000000d', [], null)];
+      const changed = moveShelf([chadwick, ...copies], here, there, NOW);
+      const now = copies.map(record => changed.find(other => other.id === record.id) || record);
+      const shown = copiesOnShelf(now.map(record => ({ edition: chadwick, copies: [record] })), there).map(item => item.copy.id);
+      same(shown, ['c0py0000000c', 'c0py0000000b', 'c0py0000000a']);
+      ok(!changed.some(record => record.id === 'c0py0000000d'), 'a book with no place is left alone');
     },
   },
 ];

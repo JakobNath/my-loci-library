@@ -50,4 +50,23 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'the app open twice on one device hears what its other copy saved',
+    async fn() {
+      const [one, two] = [await openStorage('loci-storage-twice-test'), await openStorage('loci-storage-twice-test')];
+      try {
+        const heard = new Promise((resolve, reject) => {
+          two.onSavedElsewhere(records => resolve(records.map(record => record.name).join()));
+          setTimeout(() => reject(new Error('nothing was heard in 2 seconds')), 2000);
+        });
+        one.onSavedElsewhere(() => { throw new Error('the copy that saved must not hear itself'); });
+        await one.saveRecords([newRecord('author', 'a00000000001', NOW, { name: 'Augustine' })]);
+        equal('BroadcastChannel' in globalThis ? await heard : 'Augustine', 'Augustine');
+      } finally {
+        one.close();
+        two.close();
+        await deleteStorage('loci-storage-twice-test');
+      }
+    },
+  },
 ];

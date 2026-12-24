@@ -110,10 +110,11 @@ export function render(container, state, actions) {
   container.onclick = event => {
     if (event.target.dataset.help) { toggleHelp(container, event.target); return; }
     if (event.target.dataset.action === 'anonymous') {
+      actions.setDraft('What you typed for these works is not saved yet.');
       setAnonymous(event.target.closest('[data-row]'), event.target.getAttribute('aria-pressed') !== 'true');
       return;
     }
-    if (event.target.dataset.action === 'version-chip') { useVersionChip(event.target); return; }
+    if (event.target.dataset.action === 'version-chip') { actions.setDraft('What you typed for these works is not saved yet.'); useVersionChip(event.target); return; }
     if (!event.target.dataset.searchWeb) return;
     const row = event.target.closest('[data-row]');
     const work = works.find(item => item.id === row.dataset.row);

@@ -39,6 +39,7 @@ export function wirePictures(slot, entry, actions) {
     const kind = event.target.dataset.photo;
     const file = event.target.files && event.target.files[0];
     if (!kind || !file) return;
+    event.target.value = ''; // so the same picture can be chosen again after "Cancel"
     const { editPhoto } = await import('./photo-editor.js');
     const copy = entry.copies[0];
     const size = estimateSize(edition, { binding: copy ? copy.binding : null });

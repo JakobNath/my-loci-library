@@ -57,7 +57,14 @@ export async function openStorage(name = DATABASE) {
     db.createObjectStore('meta');
   };
   const db = await requestResult(opening);
+  // Tells the app's other copies on this device what was saved. Feature check: without BroadcastChannel
+  // (Safari before 15.4) two copies do not hear of each other, as before.
+  const copies = 'BroadcastChannel' in globalThis ? new BroadcastChannel(`${name} saved`) : null;
   return {
+    /** Call `listener` with the records another copy of the app on this device has just saved. */
+    onSavedElsewhere(listener) {
+      if (copies) copies.onmessage = event => listener(event.data);
+    },
     /** Every record on this device: the snapshot, with later changes on top. */
     async allRecords() {
       const transaction = db.transaction(['meta', 'records']);
@@ -101,7 +108,8 @@ export async function openStorage(name = DATABASE) {
         transaction.objectStore('records').put(record);
         if (toOutbox) transaction.objectStore('outbox').put({ id: record.id, type: record.type });
       }
-      return transactionDone(transaction);
+      await transactionDone(transaction);
+      if (copies && records.length) copies.postMessage(records);
     },
     /** Replace the whole catalog, for a first download or the development loader. */
     async replaceRecords(records) {
@@ -181,6 +189,7 @@ export async function openStorage(name = DATABASE) {
       return transactionDone(transaction);
     },
     close() {
+      if (copies) copies.close();
       db.close();
     },
   };

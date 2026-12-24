@@ -6,7 +6,7 @@
 import { escapeHtml } from '../core/html.js';
 import { estimateSize } from '../core/sizes.js';
 import { shownTitle, isInside } from '../core/library.js';
-import { keysAfterMove } from '../core/shelf-order.js';
+import { keysAfterMove, copiesOnShelf } from '../core/shelf-order.js';
 import { moveShelf, viewAfter } from '../core/lists.js';
 import { withField } from '../core/records.js';
 import { locationProblem } from '../core/entry.js';
@@ -92,7 +92,7 @@ export function render(container, state, actions) {
   let picked = null; // the index of the book being moved
   let moving = false; // the form to rename or move the shelf is open
 
-  const standingAt = location => copiesOnShelf(state.library.entries, shown(location)).length;
+  const standingAt = location => copiesOnShelf(state.library.entries, location).length;
   const hasShelvesInside = location => state.library.entries.some(entry => entry.copies.some(copy => copy.location.length > location.length && isInside(copy.location, location)));
 
   // Move the shelf's books to another location ([] for no place), then open `nextAddress`.
@@ -135,7 +135,7 @@ export function render(container, state, actions) {
   }
 
   function draw() {
-    const here = copiesOnShelf(state.library.entries, path);
+    const here = copiesOnShelf(state.library.entries, path.split(' › '));
     const editions = state.library.entries.map(entry => entry.edition);
     const gapHtml = i => (picked === null ? '' : `<button type="button" class="shelf-gap" data-action="gap" data-value="${i}" aria-label="Put it here"></button>`);
     const spinesHtml = here.map(({ entry, copy }, i) => gapHtml(i) + spineHtml(entry, copy, editions, arranging ? { index: i, isPicked: i === picked } : null)).join('') + gapHtml(here.length);
@@ -174,15 +174,4 @@ export function render(container, state, actions) {
     };
   }
   draw();
-}
-
-// The owned copies on one shelf, in shelf order; copies without one follow
-// in title order (DATA_FORMAT.md, "Shelf order").
-function copiesOnShelf(entries, path) {
-  const here = [];
-  for (const entry of entries) {
-    for (const copy of entry.copies) if (copy.status === 'owned' && copy.location.join(' › ') === path) here.push({ entry, copy });
-  }
-  return here.sort((a, b) => (a.copy.shelfOrder && b.copy.shelfOrder ? (a.copy.shelfOrder < b.copy.shelfOrder ? -1 : a.copy.shelfOrder > b.copy.shelfOrder ? 1 : 0)
-    : a.copy.shelfOrder ? -1 : b.copy.shelfOrder ? 1 : a.entry.edition.title.localeCompare(b.entry.edition.title)));
 }

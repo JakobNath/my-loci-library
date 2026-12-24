@@ -52,7 +52,8 @@ const DEVICE_CHOICES = [
   ['scanner', 'Scanning with', [['camera', 'The camera'], ['usb', 'A USB barcode scanner']]],
   ['scanSound', 'Beep and buzz when a barcode is read', ON_OFF],
 ];
-const PROMPTS = [['title', 'Title'], ['subtitle', 'Subtitle'], ['authors', 'Author'], ['datings', 'Original date'], ['binding', 'Binding'], ['publisher', 'Publisher'], ['year', 'Year']];
+// The steps of adding that can be left out; the others are always asked (docs/decisions/screens.md, 24 December 2026).
+const PROMPTS = [['datings', 'Original date'], ['binding', 'Binding']];
 const WISHLIST_SORTS = [['added', 'Newest'], ['title', 'Title'], ['author', 'Author']];
 
 function chipsHtml(attribute, key, label, options, current) {
@@ -76,7 +77,7 @@ function sharedHtml(settings) {
   return `<p class="page-meta">For everyone using this catalog; saved with it.</p><div class="form">
       ${SHARED_CHOICES.map(([key, label, options]) => chipsHtml('data-shared', key, label, options, settings[key])).join('')}
       <label class="field">Currency symbol<input data-currency value="${escapeHtml(settings.currency)}" maxlength="4" autocomplete="off"></label>
-      <div class="field">When adding, ask for these if they are missing<div class="chips">${promptsHtml}</div></div>
+      <div class="field">Steps when adding a book<div class="chips">${promptsHtml}</div></div>
       <div class="field-row">${sortsHtml}</div>
       ${lookupsHtml}
     </div>`;
@@ -255,7 +256,7 @@ export function render(container, state, actions) {
     else if (lookup) actions.saveSettings({ lookups: { ...settings.lookups, [lookup]: value } });
     else if (prompt) {
       const prompts = settings.batchAddPrompts.includes(prompt) ? settings.batchAddPrompts.filter(item => item !== prompt) : [...settings.batchAddPrompts, prompt];
-      actions.saveSettings({ batchAddPrompts: PROMPTS.map(([item]) => item).filter(item => prompts.includes(item)) });
+      actions.saveSettings({ batchAddPrompts: prompts });
     }
   };
 }

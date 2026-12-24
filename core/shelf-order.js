@@ -30,6 +30,41 @@ export function keyBetween(before, after) {
 }
 
 /**
+ * The owned copies standing exactly at a location, as a shelf shows them: in
+ * shelf order, and after them those without one, by title (DATA_FORMAT.md, "Shelf order").
+ * @param {{ edition: object, copies: object[] }[]} entries
+ * @param {string[]} location
+ * @returns {{ entry: object, copy: object }[]}
+ */
+export function copiesOnShelf(entries, location) {
+  const here = entries.flatMap(entry => entry.copies.filter(copy => copy.status === 'owned' && samePlace(copy.location, location)).map(copy => ({ entry, copy })));
+  return here.sort((a, b) => {
+    const [x, y] = [a.copy.shelfOrder, b.copy.shelfOrder];
+    if (x && y) return x < y ? -1 : x > y ? 1 : 0;
+    return x ? -1 : y ? 1 : a.entry.edition.title.localeCompare(b.entry.edition.title);
+  });
+}
+
+const samePlace = (a, b) => a.length === b.length && a.every((part, i) => part === b[i]);
+
+/**
+ * The end of a shelf, for a book put after all the others. Copies without a
+ * shelf order stand last, so a key after the last one given would put the book
+ * before them: they are given theirs first, in the order they are shown.
+ * @param {{ copy: object }[]} here the shelf's copies, as copiesOnShelf gives them
+ * @returns {{ last: string|null, changes: Map<object, string> }} the last key, and each copy that needs one with its new key
+ */
+export function endOfShelf(here) {
+  const changes = new Map();
+  let last = null;
+  for (const { copy } of here) {
+    if (!copy.shelfOrder) changes.set(copy, keyBetween(last, null));
+    last = copy.shelfOrder || changes.get(copy);
+  }
+  return { last, changes };
+}
+
+/**
  * Keys for a whole shelf scanned from left to right, evenly spread and all
  * the same length, so later copies can be placed between any two.
  * @param {number} count

@@ -7,7 +7,7 @@
 
 import { withField } from './records.js';
 import { isInside } from './library.js';
-import { keyBetween } from './shelf-order.js';
+import { keyBetween, copiesOnShelf, endOfShelf } from './shelf-order.js';
 
 // For each list: which records hold it, how to read its values from one, and
 // what a record holds once `from` has become `to` (null when it is deleted).
@@ -123,15 +123,28 @@ export function viewAfter(view, kind, from, to) {
 // about each other, so copies joining others go after them, in the order they
 // had; a shelf that only changes its name keeps its shelf orders.
 function moveCopies(records, newLocation, now) {
+  const all = [...records];
   const lastOrders = new Map(); // location, as text → the last shelf order there
   const shelves = new Map(); // location now, as text → the copies leaving it
-  for (const copy of records) {
+  const staying = [];
+  for (const copy of all) {
     if (copy.type !== 'copy') continue;
     const key = JSON.stringify(copy.location);
     if (!sameValue(newLocation(copy.location), copy.location)) shelves.set(key, [...(shelves.get(key) || []), copy]);
-    else if (copy.shelfOrder && !(copy.shelfOrder < lastOrders.get(key))) lastOrders.set(key, copy.shelfOrder);
+    else staying.push(copy);
   }
   const changed = [];
+  // The shelves joined: books there without a shelf order are given one first, so the arrivals come after them.
+  const titles = new Map(all.filter(record => record.type === 'edition').map(edition => [edition.id, edition.title]));
+  const entries = staying.filter(copy => !copy.trashed).map(copy => ({ edition: { title: titles.get(copy.edition) || '' }, copies: [copy] }));
+  for (const copies of shelves.values()) {
+    const location = newLocation(copies[0].location);
+    const key = JSON.stringify(location);
+    if (!location.length || lastOrders.has(key)) continue;
+    const { last, changes } = endOfShelf(copiesOnShelf(entries, location));
+    if (last) lastOrders.set(key, last);
+    for (const [copy, order] of changes) changed.push(withField(copy, 'shelfOrder', order, now));
+  }
   for (const [, copies] of [...shelves].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const location = newLocation(copies[0].location);
     const key = JSON.stringify(location);
