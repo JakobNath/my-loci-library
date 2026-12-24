@@ -112,6 +112,7 @@ Records come in three linked layers: a **work** (the *Confessions*), its **editi
 - An edition's contents is an ordered list. Each entry links to a work and can add how much of it is included (complete, selections, or a free-text range such as "Books I–IV"), a translator for that piece when it differs from the edition's, and pages.
 - Every contained work is a full work with its own authors, original title, and original date. Searching "Phaedo" finds Loeb Plato I, shown as "*Phaedo* — in *Plato I* (Loeb 36)".
 - Adding contents is fast: paste a table of contents, one work per line ("Plato — Euthyphro — c. 399 BC"; a plain hyphen also starts a date, "The Bacchanals - 405 BC"), and the app turns it into entries, creating new works as needed. New works without dates appear in the "needs original date" filter.
+- An anthology may be saved before its contents are typed. The book remembers that it holds several works (format version 8, 23 December 2026) and waits under "Needs details" until two are listed or a person says it is one work. Until then it keeps its authors, language, category and tags, which its works take when they are listed, and it is not asked for an original date.
 - The edition's author line is the shared author when there is one (Plato). Otherwise it shows the editors, with each piece's author on the contents list.
 - The dates section explains how an anthology's date range is computed.
 - Each volume of a multi-volume set (Ante-Nicene Fathers 1–10) is its own edition, grouped by set title and volume label. A Bible is an anthology too, listing its 66 books (plus the Apocrypha when included), entered by pasting a book list kept with the documentation.
@@ -150,7 +151,7 @@ A wishlist item is a small standalone record, not linked to any existing work. I
 
 - Every record gets a random permanent ID that is never changed or reused. Each book also has its own address in the app, which Zotero items link to.
 - Every record carries a format version. An older copy of the app that meets newer data asks to be refreshed instead of changing anything.
-- New fields can be added later without breaking older records. Lending, read/unread, and whose book it is are not in version 1. Version 2 adds each edition's catalogue numbers and subject headings (see "Book data"). Version 3 (11 November 2026) adds a work's Wikidata ID and other titles, an edition's Open Library and HathiTrust IDs, short pieces inside a book, a "cite" mark on a work inside a book, and contents found by the laptop waiting to be confirmed. Versions 4 to 7 followed during alpha; `DATA_FORMAT.md`, "Format versions", lists every change. Outside identifiers stay fixed, named fields, the same in every file, rather than a free list.
+- New fields can be added later without breaking older records. Lending, read/unread, and whose book it is are not in version 1. Version 2 adds each edition's catalogue numbers and subject headings (see "Book data"). Version 3 (11 November 2026) adds a work's Wikidata ID and other titles, an edition's Open Library and HathiTrust IDs, short pieces inside a book, a "cite" mark on a work inside a book, and contents found by the laptop waiting to be confirmed. Versions 4 to 8 followed during alpha; `DATA_FORMAT.md`, "Format versions", lists every change. Outside identifiers stay fixed, named fields, the same in every file, rather than a free list.
 
 ## Original dates
 
@@ -370,7 +371,7 @@ A must field left empty keeps its step open on Next, named at the top, until it 
 
 Each volume stays its own edition, grouped by set title and volume label.
 
-**Needs details.** A Library filter, beside "needs original date", lists physical books still missing a publisher, year, pages or binding. Settings shows how many there are, and each such book's page says what is still missing, with a link to Edit.
+**Needs details.** A Library filter, beside "needs original date", lists physical books still missing a publisher, year, pages or binding, and anthologies whose contents are not typed in yet. Settings shows how many there are, and each such book's page says what is still missing, with a link to Edit.
 
 If a scanned ISBN is already in the catalog, the screen warns before adding: "You already have this edition. Add another copy?" Phone cameras are the main way to scan, including for the first 1,000+ books. A USB barcode scanner would also work on the laptop if one is ever bought, since it types the ISBN like a keyboard. No extra code is needed for that.
 

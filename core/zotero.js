@@ -130,7 +130,7 @@ export function editionToCsl(edition, worksById, authorsById) {
   // The original date shows in Chicago citations: "(1991; orig. 397)". Only a
   // book holding one work has one: a collection has no single original date
   // (the Concordia Triglotta is not "orig. 301"), so its works carry their own.
-  const original = works.length === 1 ? originalDateOf(works[0]) : null;
+  const original = works.length === 1 && !edition.contentsToCome ? originalDateOf(works[0]) : null;
   if (original) item['original-date'] = original;
   return item;
 }

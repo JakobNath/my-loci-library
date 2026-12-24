@@ -212,6 +212,22 @@ export const tests = [
     },
   },
   {
+    name: 'an anthology whose contents are to come needs its contents, not an original date',
+    fn() {
+      const undated = work('und4ted00001', 'The Greek Plays', []);
+      const copy = (id, editionId) => newRecord('copy', id, '2026-12-23T10:00:00Z', { edition: editionId, binding: 'Paperback', added: '2026-12-23' });
+      const facts = { publisher: 'Modern Library', year: 2016, pages: '864' };
+      const plays = edition('p1ays0000001', 'The Greek Plays', [undated.id], { ...facts, contentsToCome: true });
+      const single = edition('s1ng1e000001', 'The Greek Plays', [undated.id], facts);
+      const { entries } = buildLibrary([undated, plays, single, copy('c0py00000021', plays.id), copy('c0py00000022', single.id)]);
+      const find = id => entries.find(entry => entry.id === id);
+      same([missingDetails(find(plays.id)), find(plays.id).needsDate], [['contents'], false], 'each work gets its own date once it is listed');
+      same([missingDetails(find(single.id)), find(single.id).needsDate], [[], true]);
+      same(viewEntries(entries, { needsDetails: true }).map(entry => entry.id), [plays.id]);
+      same(viewEntries(entries, { needsDate: true }).map(entry => entry.id), [single.id]);
+    },
+  },
+  {
     name: 'sorted by original date, an anthology shows once, or under each work it holds when the setting says so',
     fn() {
       const copy = newRecord('copy', 'c0py00000009', '2026-11-10T10:00:00Z', { edition: loeb36.id, added: '2026-11-10' });

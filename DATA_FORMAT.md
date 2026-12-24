@@ -2,7 +2,7 @@
 
 This file describes every record and field in the catalog. It is the most important document in the project: if the app is ever lost, the data can be read, and a new app written, from this file alone.
 
-Format version: **7** (November 2026). Version 1 to 6 records are still read; see "Format versions".
+Format version: **8** (December 2026). Version 1 to 7 records are still read; see "Format versions".
 
 ## The idea in one paragraph
 
@@ -85,7 +85,7 @@ An ID is permanent. It is never changed, and never reused, even after a record i
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `format` | number | The format version this record was written in. Currently 7. |
+| `format` | number | The format version this record was written in. Currently 8. |
 | `type` | text | `work`, `edition`, `copy`, `author`, `wishlist` or `set`. |
 | `id` | text | The record's ID (see above). |
 | ... | | The fields of its type, in the order listed below. |
@@ -162,6 +162,7 @@ Centuries follow the historical convention: the 2nd century is 101–200, the 4t
 | `title` | text | yes | The title as printed: "The Confessions". |
 | `subtitle` | text or null | | As printed. |
 | `contents` | list | yes | The works in this edition, in order; see "Contents". At least one. |
+| `contentsToCome` | true or false | | A person said this book holds several works, and they are not listed yet: `contents` then holds one work standing for the whole book, under its title, or the one work listed so far. True only while fewer than two entries are listed; false again once two are, or when a person says the book is one work. (Version 8.) |
 | `contributors` | list | | `{ "name": "Henry Chadwick", "role": "translator" }`. Roles: `translator`, `editor`, `introduction`, `illustrator`, `other`. Authors come from the works, not from here. |
 | `variousTranslators` | true or false | | Many people translated the works in this book and no one is named for the whole of it, as in a reader of collected pieces. Shown as "Various translators"; never sent to Zotero as a name. A work's own translator can still be given on its contents entry. (Version 7.) |
 | `publisher` | text or null | | Several publishers, as on a Loeb, are kept in order with "; " between them: "Harvard University Press; William Heinemann". |
@@ -425,7 +426,7 @@ Each record carries, in `changed`, the moment each field was last edited. When t
 
 - A field changed on only one side keeps that change, stamped or not.
 - A field changed on both sides comes from whichever side changed it last (by its stamp in `changed`; equal stamps are settled by comparing the two values, so every device gets the same result).
-- Except these lists, which are merged item by item: `images` (an item is the same image when its `id` is), `valueHistory` (the same `date`), `contents` (the same `work`, or for a piece the same title), and the lists of plain text `tags`, `otherTitles`, `languages`, `subjects`, `otherIsbns`, `extras` and `otherNames`. An item removed on either side goes; an item added on either side stays; an item changed on both sides takes the later side's change. The later side's order comes first, the other side's new items after. Afterwards a book keeps one cover and one spine (the later side's, if both took a new one), with the cover first, and a value history is put in date order.
+- Except these lists, which are merged item by item: `images` (an item is the same image when its `id` is), `valueHistory` (the same `date`), `contents` (the same `work`, or for a piece the same title), and the lists of plain text `tags`, `otherTitles`, `languages`, `subjects`, `otherIsbns`, `extras` and `otherNames`. An item removed on either side goes; an item added on either side stays; an item changed on both sides takes the later side's change. The later side's order comes first, the other side's new items after. Afterwards a book keeps one cover and one spine (the later side's, if both took a new one), with the cover first, a value history is put in date order, and a book with two or more works listed is no longer waiting for its contents (`contentsToCome` false).
 - Other lists (`authors`, `editors`, `contributors`, `datings`, `location`, `foundContents`) come whole from one side, since their order carries meaning.
 
 Git history keeps every earlier version.
@@ -439,6 +440,7 @@ Git history keeps every earlier version.
 - Version 5 (November 2026): each edition lost `translationFirstPublished`, the year its translation first appeared, which was not worth asking for. A version-4 edition is read without it (the value and its stamp in `changed` are dropped); other records only change their `format`. A version-4 file keeps the field, in its place after `editionStatement`, until the record is next saved.
 - Version 6 (November 2026): each edition gained `firstPrinted`, the year it was first printed (after `year`), and `otherIsbns`, the other ISBNs printed in it (after `isbn`). A version-5 edition is read with no first printing and no other ISBNs; other records only change their `format`. A version-5 file stays as it is, without the two fields, until the record is next saved.
 - Version 7 (November 2026): a dating's `kind` may be `revised`, the final edition of a work its author revised; each edition gained `variousTranslators` (after `contributors`); each contents entry gained `version`, the text of the work the book prints (after `translator`). A version-6 edition is read with "various translators" false and every entry's version null; other records only change their `format`. A version-6 file stays as it is, without the two fields, until the record is next saved.
+- Version 8 (December 2026): each edition gained `contentsToCome` (after `contents`), whether it was said to hold several works that are not listed yet. A version-7 edition is read with it false, since nothing recorded that before; other records only change their `format`. A version-7 file stays as it is, without the field, until the record is next saved.
 - Every program that reads records reads them through `migrate` in `core/records.js`, which upgrades a record one version at a time, with tests. A record newer than the program is never changed: the app asks to be refreshed and writes nothing. Old records are never silently reinterpreted.
 - When the format changes again: raise the version, say here what changed, and add the next step to `migrate`.
 
@@ -448,7 +450,7 @@ A work with a disputed dating (sample book #10):
 
 ```json
 {
-  "format": 7,
+  "format": 8,
   "type": "work",
   "id": "d7dche0q2m4k",
   "title": "Didache",
@@ -475,7 +477,7 @@ An anthology edition (sample book #6, NA28; contents shortened here):
 
 ```json
 {
-  "format": 7,
+  "format": 8,
   "type": "edition",
   "id": "n2a8ed7v1kcx",
   "title": "Novum Testamentum Graece",
@@ -484,6 +486,7 @@ An anthology edition (sample book #6, NA28; contents shortened here):
     { "work": "m4t7h3w2q9zk", "piece": null, "extent": "complete", "translator": null, "version": null, "pages": null, "cite": false },
     { "work": "m4rk8x2p6ywa", "piece": null, "extent": "complete", "translator": null, "version": null, "pages": null, "cite": false }
   ],
+  "contentsToCome": false,
   "contributors": [
     { "name": "Barbara Aland", "role": "editor" },
     { "name": "Kurt Aland", "role": "editor" }
@@ -527,7 +530,7 @@ A copy:
 
 ```json
 {
-  "format": 7,
+  "format": 8,
   "type": "copy",
   "id": "c0pyna280001",
   "edition": "n2a8ed7v1kcx",
@@ -554,7 +557,7 @@ An author:
 
 ```json
 {
-  "format": 7,
+  "format": 8,
   "type": "author",
   "id": "a7g5s9t1n0e2",
   "name": "Augustine",
@@ -570,7 +573,7 @@ A set:
 
 ```json
 {
-  "format": 7,
+  "format": 8,
   "type": "set",
   "id": "s3tw0rks0001",
   "title": "Luther's Works",
@@ -592,7 +595,7 @@ A wishlist item:
 
 ```json
 {
-  "format": 7,
+  "format": 8,
   "type": "wishlist",
   "id": "w1shgerhard7",
   "title": "Theological Commonplaces",

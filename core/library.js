@@ -76,7 +76,8 @@ export function entryOf(edition, copies, worksById, authorsById, withSearch = tr
     binding: copies.map(bindingText).find(Boolean) || '',
     categories: [...new Set(works.map(work => work.category).filter(Boolean))],
     tags: [...new Set(works.flatMap(work => work.tags))],
-    needsDate: works.some(work => sortYearOf(work) === null),
+    // The works of an anthology whose contents are to come get their dates once they are listed.
+    needsDate: !edition.contentsToCome && works.some(work => sortYearOf(work) === null),
     searchText: withSearch ? searchTextOf(edition, worksById, authorsById, copies, set) : null,
     piecesText: withSearch ? piecesTextOf(edition) : null,
     searchOrder: withSearch ? searchOrderOf(edition, works) : null,
@@ -179,14 +180,14 @@ export const VIEW_DEFAULTS = { medium: 'physical', sort: 'title', status: 'owned
  * laptop's nightly check. A Logos book's details come from the Logos export,
  * so it never needs them here. Works the laptop found inside a book entered
  * as one work wait here too, until a person uses or declines them, and so
- * does a book whose contents pages were photographed while adding but whose
- * works are not typed in yet ("contents").
+ * does a book said to hold several works, or whose contents pages were
+ * photographed while adding, until its works are typed in ("contents").
  * @returns {string[]} the names of the empty ones, of publisher, year, pages and binding, "works found inside" and "contents"
  */
 export function missingDetails(entry) {
   if (entry.isDigital) return [];
-  const { publisher, year, pages, foundContents, images, contents } = entry.edition;
-  const contentsToEnter = (images || []).some(image => image.kind === 'contents') && (contents || []).length < 2;
+  const { publisher, year, pages, foundContents, images, contents, contentsToCome } = entry.edition;
+  const contentsToEnter = contentsToCome || ((images || []).some(image => image.kind === 'contents') && (contents || []).length < 2);
   return Object.entries({ publisher, year, pages, binding: entry.binding, 'works found inside': !foundContents?.length, contents: !contentsToEnter })
     .filter(([, value]) => !value).map(([name]) => name);
 }

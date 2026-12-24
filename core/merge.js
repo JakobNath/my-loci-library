@@ -61,6 +61,8 @@ export function mergeRecords(mineAsRead, theirsAsRead, baseAsRead = null) {
     merged[name] = value;
     if (at) merged.changed[name] = at;
   }
+  // Marked on one device as waiting for its contents while the other listed them: it waits no longer.
+  if (merged.contentsToCome && merged.contents.length > 1) merged.contentsToCome = false;
   return merged;
 }
 

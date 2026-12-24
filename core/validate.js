@@ -52,6 +52,7 @@ const TYPE_CHECKS = {
     const problems = [];
     if (!edition.title) problems.push('An edition needs a title.');
     if (!edition.contents.length) problems.push('An edition needs at least one work in its contents.');
+    if (edition.contentsToCome && edition.contents.length > 1) problems.push(`"contentsToCome" should be false: ${edition.contents.length} works are listed.`);
     for (const entry of edition.contents) {
       const isPiece = entry.work === null && entry.piece && typeof entry.piece.title === 'string' && entry.piece.title;
       if (!isPiece && !isId(entry.work)) problems.push(`Contents entry "${entry.work}" is neither a work ID nor a piece with a title.`);

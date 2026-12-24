@@ -51,16 +51,17 @@ export const isEnglish = language => /^english$/i.test(String(language || '').tr
 
 // The work's original language and, for any other than English, its original title, each with a
 // "Search the web" link. A collection is asked once, for most of its works; each work's card
-// (ui/add-works.js) comes next and can say otherwise.
-export function languageStepHtml(book) {
+// (ui/add-works.js) comes next and can say otherwise. awaiting: its works are to be listed later.
+export function languageStepHtml(book, awaiting = false) {
   const chipsHtml = LANGUAGES.map(language => chipHtml('language', language, book.language === language)).join('');
   const other = LANGUAGES.includes(book.language) ? '' : book.language;
   const foreign = book.language && !isEnglish(book.language);
   const workTitle = book.work && book.work.workTitle;
   const suggestionHtml = foreign && workTitle && workTitle !== book.originalTitle && normalizeForSearch(workTitle) !== normalizeForSearch(book.found.title)
     ? `<p class="step-hint">${escapeHtml(`Open Library's title for the work: ${workTitle}`)} <button type="button" class="chip" data-action="original-title">Use it</button></p>` : '';
-  const many = book.contents !== null;
-  const hint = many ? 'The language most of the works in this book were first written in. Each work comes next on its own card, where any can be changed.'
+  const many = awaiting || book.contents !== null;
+  const hint = awaiting ? 'The language most of the works in this book were first written in. Each work takes it once it is listed, and can be changed then.'
+    : many ? 'The language most of the works in this book were first written in. Each work comes next on its own card, where any can be changed.'
     : "The work's own language, not this book's: Latin for a translation of Augustine. Tap one, or type another below.";
   const searchHtml = question => `<p class="search-line">${searchLinkHtml(question)}</p>`;
   const titled = searchTitle(book.found);
@@ -79,8 +80,9 @@ const MOST_USED_TAGS = 20; // tags offered as chips; every other is suggested as
  * One category and any number of tags, from those already used or typed new.
  * @param {{ categories: string[], tags: string[] }} choices categories by name; tags most used first
  * @param {string[]} fromRecord categories the record's subjects suggest ("Drama")
+ * @param {boolean} awaiting whether the book is a collection whose works are to be listed later
  */
-export function subjectsStepHtml(book, choices, fromRecord = []) {
+export function subjectsStepHtml(book, choices, fromRecord = [], awaiting = false) {
   // A suggested category the library already has is its own chip already.
   const inUse = new Set(choices.categories.map(normalizeForSearch));
   const suggested = fromRecord.filter(category => !inUse.has(normalizeForSearch(category)));
@@ -89,7 +91,7 @@ export function subjectsStepHtml(book, choices, fromRecord = []) {
   const categoriesHtml = categories.map(category => chipHtml('category', category, category === book.category)).join('');
   const tagsHtml = tags.map(tag => chipHtml('tag', tag, book.tags.includes(tag))).join('');
   return `<h2 class="step-title">Category and tags</h2>
-    <p class="step-hint">${escapeHtml(book.contents !== null ? 'For every work in this book: one broad group, and the topics they are about. Each work can be given its own later, under "Edit the works". Both can wait.' : 'One broad group for the work, and the topics it is about. Every edition of the work shares them. Both can wait.')}</p>
+    <p class="step-hint">${escapeHtml(awaiting || book.contents !== null ? 'For every work in this book: one broad group, and the topics they are about. Each work can be given its own later, under "Edit the works". Both can wait.' : 'One broad group for the work, and the topics it is about. Every edition of the work shares them. Both can wait.')}</p>
     <form class="form">
       ${categoriesHtml ? `<div class="field">Category<div class="chips">${categoriesHtml}</div>${suggested.length ? `<span class="preview">${escapeHtml(`From the record: ${suggested.join(', ')}`)}</span>` : ''}</div>` : ''}
       ${fieldHtml(categoriesHtml ? 'Or a new category' : 'Category', 'category', '', { help: true })}

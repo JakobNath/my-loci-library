@@ -130,4 +130,19 @@ export const tests = [
       equal(checkRows(various, { translated: true }).flatMap(group => group.rows).find(item => item.label === 'Translators').value, 'Various translators');
     },
   },
+  {
+    name: 'a collection whose contents are to come shows them as missing, and asks for no original date, title or author',
+    fn() {
+      const book = adding({ title: 'The Greek Plays', isbn: '9780812993004' }, { editors: 'Mary Lefkowitz; James Romm', severalChosen: true, contentsToCome: true, language: 'Greek' });
+      const about = { single: false, contentsToCome: true, steps: ['book', 'edition', 'contents', 'language', 'subjects'] };
+      same(mustMissing(book, 'book', about), []);
+      const [theBook, works] = checkRows(book, about);
+      same([works.title, works.rows.map(item => [item.label, item.state, item.step])], ['The works', [
+        ['Contents', 'missing', 'contents'], ['Original language', 'filled', 'language'], ['Category', 'none', 'subjects'], ['Tags', 'none', 'subjects']]]);
+      const authors = theBook.rows.find(item => item.label === 'Authors');
+      same([authors.value, authors.state, authors.step], ['', 'none', 'book']);
+      book.found.authors = ['Sophocles'];
+      equal(checkRows(book, about)[0].rows.find(item => item.label === 'Authors').value, 'Sophocles', 'an author the record names is still shown');
+    },
+  },
 ];

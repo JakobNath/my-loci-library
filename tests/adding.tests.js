@@ -1,8 +1,9 @@
 // The parts of adding a book that are drawn as text and need no page: a
-// collection's cards (ui/add-works.js) and the help beside every date box
-// (ui/date-help.js). Runs in Node too (tests/core.test.mjs).
+// collection's cards (ui/add-works.js), the questions asked once for a whole
+// book (ui/add-questions.js) and the help beside every date box (ui/date-help.js). Runs in Node too (tests/core.test.mjs).
 
 import { cardsFromLines, contentsFromCards, workDetailsFromCards, fillAuthorlessCards, answerRestUnknown, cardAction, cardHtml, worksStepHtml } from '../ui/add-works.js';
+import { languageStepHtml, subjectsStepHtml } from '../ui/add-questions.js';
 import { dateRuleHtml, UNUSUAL_CASES } from '../ui/date-help.js';
 import { parseDating } from '../core/dating.js';
 import { equal, same, ok } from '../core/tests/check.js';
@@ -84,6 +85,16 @@ export const tests = [
         ok(parseDating(item.typed).ok, `${item.work}: "${item.typed}"`);
       }
       same(parseDating(UNUSUAL_CASES[0].typed).dating.earliest, 1817, 'Sanditon, not the printing of 1925');
+    },
+  },
+  {
+    name: 'a collection to be listed later is asked its language and category for all its works, and no original title',
+    fn() {
+      const book = { contents: null, language: 'Greek', originalTitle: '', category: '', tags: [], work: null, found: { title: 'The Greek Plays', authors: [] } };
+      const later = languageStepHtml(book, true);
+      ok(later.includes('What language were most of these works first written in?') && later.includes('once it is listed'), later);
+      ok(!later.includes('name="originalTitle"') && languageStepHtml(book).includes('name="originalTitle"'), 'only a single work has one');
+      ok(subjectsStepHtml(book, { categories: [], tags: [] }, [], true).includes('For every work in this book'));
     },
   },
 ];

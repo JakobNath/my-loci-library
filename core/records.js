@@ -5,13 +5,13 @@
 
 import { readBindingText } from './bindings.js';
 
-export const FORMAT_VERSION = 7;
+export const FORMAT_VERSION = 8;
 
 // The fields of each record type, in file order, with the value of an empty field.
 export const FIELDS = {
   work: { title: '', subtitle: null, authors: [], originalTitle: null, otherTitles: [], originalLanguage: null, datings: [], sortYear: null, category: null, tags: [], wikidata: null },
   edition: {
-    title: '', subtitle: null, contents: [], contributors: [], variousTranslators: false, publisher: null, place: null, year: null, firstPrinted: null,
+    title: '', subtitle: null, contents: [], contentsToCome: false, contributors: [], variousTranslators: false, publisher: null, place: null, year: null, firstPrinted: null,
     editionStatement: null, series: null, seriesNumber: null, set: null, volume: null, setRecord: null,
     isbn: null, otherIsbns: [], identifiers: { lccn: null, oclc: null, lcc: null, ddc: null, openLibrary: null, hathiTrust: null }, languages: [], subjects: [], foundContents: [], pages: null, height: null, heightSource: null, thickness: null, thicknessSource: null,
     medium: 'physical', logosId: null, logosExtra: {}, cite: false, images: [],
@@ -115,11 +115,12 @@ export function recordToFileText(record) {
 
 // The fields of a record in file order. An edition before version 5 also had
 // translationFirstPublished, one before version 6 had no firstPrinted or
-// otherIsbns, and one before version 7 no variousTranslators; each is kept as
-// it was, so its file text stays as stored.
+// otherIsbns, one before version 7 no variousTranslators, and one before
+// version 8 no contentsToCome; each is kept as it was, so its file text stays as stored.
 function fieldNames(type, format) {
   let names = Object.keys(FIELDS[type]);
   if (type !== 'edition') return names;
+  if (format < 8) names = names.filter(name => name !== 'contentsToCome');
   if (format < 7) names = names.filter(name => name !== 'variousTranslators');
   if (format < 6) names = names.filter(name => name !== 'firstPrinted' && name !== 'otherIsbns');
   if (format < 5) names.splice(names.indexOf('editionStatement') + 1, 0, 'translationFirstPublished');
@@ -159,7 +160,15 @@ export function migrate(record) {
   if (upgraded.format === 4) upgraded = fromVersion4(upgraded);
   if (upgraded.format === 5) upgraded = fromVersion5(upgraded);
   if (upgraded.format === 6) upgraded = fromVersion6(upgraded);
+  if (upgraded.format === 7) upgraded = fromVersion7(upgraded);
   return upgraded;
+}
+
+// Version 8 (December 2026) let an edition say that it holds several works
+// which are not listed yet, so an anthology saved with blank contents is remembered.
+function fromVersion7(record) {
+  if (record.type !== 'edition') return { ...record, format: 8 };
+  return { ...record, format: 8, contentsToCome: false };
 }
 
 // Version 7 (November 2026) let a work keep its final revised edition beside
